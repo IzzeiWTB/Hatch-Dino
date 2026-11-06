@@ -13,6 +13,15 @@ local Harness = {}
 
 -- Sinal -------------------------------------------------------------------------------------------
 
+local handlerErrors: { string } = {}
+
+-- Devolve e limpa os erros acontecidos dentro de handlers.
+function Harness.takeHandlerErrors(): { string }
+	local errors = handlerErrors
+	handlerErrors = {}
+	return errors
+end
+
 local function newSignal()
 	local signal = { _handlers = {} }
 
@@ -38,9 +47,16 @@ local function newSignal()
 		return connection
 	end
 
+	-- Como no Roblox, cada handler roda na propria thread: quem dispara nao espera o handler ceder.
+	-- O erro nao volta para quem disparou, entao fica registrado para reprovar a execucao.
 	function signal:Fire(...)
 		for _, handler in table.clone(self._handlers) do
-			handler(...)
+			task.spawn(function(...)
+				local ok, err = xpcall(handler, debug.traceback, ...)
+				if not ok then
+					table.insert(handlerErrors, tostring(err))
+				end
+			end, ...)
 		end
 	end
 
@@ -337,7 +353,12 @@ end
 
 -- Sandbox -----------------------------------------------------------------------------------------
 
-function Harness.new(options: { dataStoreBackend: any?, now: number?, studio: boolean? }?)
+function Harness.new(options: {
+	dataStoreBackend: any?,
+	now: number?,
+	studio: boolean?,
+	dataStoreUnavailable: boolean?,
+}?)
 	local opts = options or {}
 	local sandbox = {
 		now = opts.now or 1800000000,
@@ -411,6 +432,9 @@ function Harness.new(options: { dataStoreBackend: any?, now: number?, studio: bo
 		},
 		DataStoreService = {
 			GetDataStore = function(_, name: string)
+				if opts.dataStoreUnavailable then
+					error("You must publish this place to the web to access DataStore.")
+				end
 				return newDataStore(sandbox.dataStoreBackend, name, false)
 			end,
 			GetOrderedDataStore = function(_, name: string)

@@ -118,7 +118,38 @@ function GuiInstance.newFactory(newSignal: () -> any)
 		return list
 	end
 
+	-- Como no Roblox, a instancia destruida continua legivel e so o Parent trava. Por isso a
+	-- instancia real do Lune nao e destruida: ela apenas sai da arvore.
+	local function destroyProxy(proxy)
+		if rawget(proxy, "_destroyed") then
+			return
+		end
+		rawset(proxy, "_destroyed", true)
+		local real = rawget(proxy, "_real")
+		for _, child in real:GetChildren() do
+			destroyProxy(wrap(child))
+		end
+		local destroying = rawget(proxy, "_members").Destroying
+		if destroying then
+			destroying:Fire()
+		end
+		rawget(proxy, "_members").Parent = nil
+		real.Parent = nil
+	end
+
 	proxyMeta.__index = function(self, key)
+		if key == "Destroy" then
+			return function(proxy)
+				destroyProxy(proxy)
+			end
+		end
+		if key == "ClearAllChildren" then
+			return function(proxy)
+				for _, child in rawget(proxy, "_real"):GetChildren() do
+					destroyProxy(wrap(child))
+				end
+			end
+		end
 		local members = rawget(self, "_members")
 		if members[key] ~= nil then
 			return members[key]
@@ -164,6 +195,9 @@ function GuiInstance.newFactory(newSignal: () -> any)
 	proxyMeta.__newindex = function(self, key, value)
 		local className = rawget(self, "ClassName")
 		local members = rawget(self, "_members")
+		if key == "Parent" and rawget(self, "_destroyed") then
+			error(`The Parent property of {className} is locked`, 2)
+		end
 		if key == "Parent" and value ~= nil and not isProxy(value) then
 			members.Parent = value
 			return
