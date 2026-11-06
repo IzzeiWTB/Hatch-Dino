@@ -105,6 +105,26 @@ return function(T, Harness)
 		T.eq(store:GetState(), nil)
 	end)
 
+	T.test("store: intervalo padrao entre pedidos e 6 s (servidor aceita 1 a cada 5 s)", function()
+		local Store = Harness.new().require(`{CLIENT}/Core/Store`)
+		local now = 0
+		local sent = 0
+		local store = Store.new({
+			requestSnapshot = function()
+				sent += 1
+			end,
+			clock = function()
+				return now
+			end,
+		})
+		store:RequestSnapshot()
+		now = 5.5
+		T.eq(store:RequestSnapshot(), false)
+		now = 6
+		T.eq(store:RequestSnapshot(), true)
+		T.eq(sent, 2)
+	end)
+
 	T.test("store: RequestSnapshot respeita o intervalo minimo", function()
 		local store, clock, requests = newStore()
 		T.eq(store:RequestSnapshot(), true)
