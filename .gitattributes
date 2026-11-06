@@ -1,0 +1,9 @@
+# Mantem LF em todos os worktrees. O StyLua e o bash dependem disso no Windows.
+* text=auto eol=lf
+
+*.rbxm binary
+*.rbxl binary
+*.png binary
+*.jpg binary
+*.ogg binary
+*.mp3 binary
