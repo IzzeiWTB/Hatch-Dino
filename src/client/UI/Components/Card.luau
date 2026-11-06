@@ -38,9 +38,12 @@ export type Card = {
 
 local BANNER_HEIGHT = 30
 
+local VALID_PROPS = { "Title", "Subtitle", "Rarity", "Image", "Size", "LayoutOrder", "OnClick", "Name", "Parent" }
+
 local Card = {}
 
 function Card.new(props: Props): Card
+	Create.checkProps("Card", props, VALID_PROPS)
 	local style = Rarity.get(props.Rarity)
 	local rarityName = props.Rarity or "Common"
 

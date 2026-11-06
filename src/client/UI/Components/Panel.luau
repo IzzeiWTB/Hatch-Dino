@@ -26,11 +26,14 @@ export type Panel = {
 
 local HEADER_HEIGHT = 64
 
+local VALID_PROPS = { "Title", "Size", "Position", "AnchorPoint", "LayoutOrder", "Name", "Parent" }
+
 local Panel = {}
 
 Panel.HEADER_HEIGHT = HEADER_HEIGHT
 
 function Panel.new(props: Props): Panel
+	Create.checkProps("Panel", props, VALID_PROPS)
 	local hasTitle = props.Title ~= nil
 
 	local title = Create.Label({

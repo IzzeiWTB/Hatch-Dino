@@ -59,6 +59,19 @@ function Create.List(horizontal: boolean, gap: number): any
 end
 
 -- Rotulo de texto padrao: sem fundo, truncado com reticencias.
+-- Recusa chave desconhecida em Props. O verificador de tipos nao pega `OnClik` no lugar de `OnClick`
+-- quando todos os campos sao opcionais, e o resultado seria um botao morto sem nenhum erro.
+function Create.checkProps(component: string, props: any, allowed: { string })
+	if type(props) ~= "table" then
+		error(`{component}: props must be a table, got {typeof(props)}`, 3)
+	end
+	for key in props do
+		if table.find(allowed, key) == nil then
+			error(`{component}: unknown prop "{tostring(key)}" (valid: {table.concat(allowed, ", ")})`, 3)
+		end
+	end
+end
+
 function Create.Label(props: { [string]: any }): any
 	local merged: { [string]: any } = {
 		BackgroundTransparency = 1,

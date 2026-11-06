@@ -47,9 +47,12 @@ local NAV: { NavEntry } = {
 	{ id = ScreenIds.Shop, text = Strings.Hud.Shop, variant = "info" },
 }
 
+local VALID_PROPS = { "Parent", "Store", "Navigation", "Toast", "GetServerTime" }
+
 local Hud = {}
 
 function Hud.new(deps: Dependencies): Hud
+	Create.checkProps("Hud", deps, VALID_PROPS)
 	local store = deps.Store
 	local alive = true
 
