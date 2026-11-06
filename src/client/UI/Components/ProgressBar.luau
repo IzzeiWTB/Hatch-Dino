@@ -29,9 +29,13 @@ export type ProgressBar = {
 	SetColor: (self: ProgressBar, color: Color3) -> (),
 }
 
+local VALID_PROPS =
+	{ "Size", "Position", "AnchorPoint", "LayoutOrder", "FillColor", "Value", "Label", "Name", "Parent" }
+
 local ProgressBar = {}
 
 function ProgressBar.new(props: Props): ProgressBar
+	Create.checkProps("ProgressBar", props, VALID_PROPS)
 	local fill: Frame = Create.new("Frame", {
 		Name = "Fill",
 		Size = UDim2.fromScale(math.clamp(props.Value or 0, 0, 1), 1),

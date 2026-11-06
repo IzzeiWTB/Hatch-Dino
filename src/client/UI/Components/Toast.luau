@@ -36,6 +36,9 @@ local KIND_COLORS: { [Kind]: Color3 } = {
 local Toast = {}
 
 function Toast.new(parent: Instance): Toast
+	if type(parent) ~= "userdata" and type(parent) ~= "table" or (parent :: any).ClassName == nil then
+		error("Toast: parent must be an Instance", 2)
+	end
 	local host: Frame = Create.new("Frame", {
 		Name = "ToastHost",
 		Size = UDim2.fromScale(0.92, 1),

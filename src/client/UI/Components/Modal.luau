@@ -33,9 +33,12 @@ export type Modal = {
 
 local OVERLAY_TRANSPARENCY = 0.45
 
+local VALID_PROPS = { "Title", "Size", "MaxSize", "CloseOnOverlay", "OnClose", "Name", "Parent" }
+
 local Modal = {}
 
 function Modal.new(props: Props): Modal
+	Create.checkProps("Modal", props, VALID_PROPS)
 	local open = false
 	local destroyed = false
 

@@ -37,9 +37,12 @@ local PILL_COLORS: { [Currency]: { main: Color3, dark: Color3 } } = {
 
 local ICON_SIZE = 40
 
+local VALID_PROPS = { "Currency", "Size", "LayoutOrder", "Name", "Parent" }
+
 local CurrencyPill = {}
 
 function CurrencyPill.new(props: Props): CurrencyPill
+	Create.checkProps("CurrencyPill", props, VALID_PROPS)
 	local colors = PILL_COLORS[props.Currency]
 	local imageId = Icons.Images[props.Currency] or ""
 
