@@ -4,6 +4,7 @@
 local fs = require("@lune/fs")
 local luau = require("@lune/luau")
 local process = require("@lune/process")
+local task = require("@lune/task")
 
 local Harness = require("./lib/Harness")
 local T = require("./lib/T")
@@ -41,6 +42,13 @@ for _, path in specs do
 			table.insert(T.failures, { name = `{path} (nao carregou)`, err = tostring(loadError) })
 		end
 	end
+end
+
+-- Da um instante para threads pendentes terminarem e cobra erros ocorridos dentro de handlers.
+task.wait(0.05)
+for _, handlerError in Harness.takeHandlerErrors() do
+	T.failed += 1
+	table.insert(T.failures, { name = "erro dentro de handler", err = handlerError })
 end
 
 for _, failure in T.failures do
