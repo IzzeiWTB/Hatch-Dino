@@ -37,6 +37,7 @@ local Modal = {}
 
 function Modal.new(props: Props): Modal
 	local open = false
+	local destroyed = false
 
 	local overlay: TextButton = Create.new("TextButton", {
 		Name = props.Name or "Modal",
@@ -74,7 +75,7 @@ function Modal.new(props: Props): Modal
 		Tween.to(overlay, { BackgroundTransparency = 1 }, Spacing.Duration.Fast)
 		Tween.to(popScale, { Scale = 0.85 }, Spacing.Duration.Fast)
 		task.delay(Spacing.Duration.Fast, function()
-			if not open then
+			if not open and not destroyed then
 				overlay.Visible = false
 			end
 		end)
@@ -123,6 +124,7 @@ function Modal.new(props: Props): Modal
 	end
 
 	function self.Destroy(_)
+		destroyed = true
 		overlayConnection:Disconnect()
 		closeButton:Destroy()
 		overlay:Destroy()

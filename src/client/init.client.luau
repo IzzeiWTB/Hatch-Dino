@@ -84,6 +84,6 @@ Hud.new({
 task.spawn(function()
 	while not store:IsReady() do
 		store:RequestSnapshot()
-		task.wait(4)
+		task.wait(6)
 	end
 end)

@@ -22,7 +22,8 @@ export type Config = {
 
 export type ApplyResult = "applied" | "stale" | "gap" | "desynced" | "waiting" | "invalid"
 
-local DEFAULT_COOLDOWN = 3
+-- O servidor aceita 1 RequestSnapshot a cada 5 s; 6 s deixa folga.
+local DEFAULT_COOLDOWN = 6
 
 local Store = {}
 Store.__index = Store
