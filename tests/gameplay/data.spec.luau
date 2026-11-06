@@ -1,3 +1,5 @@
+local task = require("@lune/task")
+
 return function(T, Harness)
 	local ADAPTER = "ServerScriptService/Server/Data/DataStoreAdapter"
 	local PLAYER_DATA = "ServerScriptService/Server/Data/PlayerData"
@@ -15,6 +17,7 @@ return function(T, Harness)
 			end,
 			wait = function(seconds)
 				table.insert(waits, seconds)
+				task.wait()
 			end,
 			warn = function() end,
 		}
@@ -25,8 +28,13 @@ return function(T, Harness)
 		return Adapter.new(options), waits, sandbox
 	end
 
+	-- Leitura direta do backend falso (o valor fica em JSON, entao sempre passa por GetAsync).
+	local function reader(backend)
+		return Harness.new({ dataStoreBackend = backend }).fakes.DataStoreService:GetDataStore("PlayerData_test")
+	end
+
 	local function stored(backend)
-		return backend.stores["PlayerData_test"][KEY]
+		return reader(backend):GetAsync(KEY)
 	end
 
 	-- PlayerData -------------------------------------------------------------------------------
@@ -111,6 +119,42 @@ return function(T, Harness)
 		data.dinos.d1.level = 1
 		data.dinos.d1.id = "outro"
 		T.eq((PlayerData.validate(data)), false, "id divergente da chave")
+	end)
+
+	T.test("playerdata: validate limita equipe, ovos e dinossauros", function()
+		local PlayerData = Harness.new().require(PLAYER_DATA)
+		local function dino(id)
+			return { id = id, speciesId = "mossling", level = 1, xp = 0 }
+		end
+		local data = PlayerData.new(1)
+		for _, id in { "a", "b", "c", "d" } do
+			data.dinos[id] = dino(id)
+		end
+		data.team = { "a", "b", "c" }
+		T.eq((PlayerData.validate(data)), true)
+		data.team = { "a", "b", "c", "d" }
+		T.eq((PlayerData.validate(data)), false, "equipe com 4")
+		data.team = { "a", nil, "c" }
+		T.eq((PlayerData.validate(data)), false, "equipe com buraco")
+		data.team = {}
+
+		data.eggs.e1 = { id = "other", eggTypeId = "basic_egg", state = "stored" }
+		T.eq((PlayerData.validate(data)), false, "id do ovo diferente da chave")
+		data.eggs = {}
+		for index = 1, 51 do
+			data.eggs[`e{index}`] = { id = `e{index}`, eggTypeId = "basic_egg", state = "stored" }
+		end
+		T.eq((PlayerData.validate(data)), false, "ovos guardados acima do limite")
+		data.eggs.e51 = nil
+		T.eq((PlayerData.validate(data)), true)
+
+		data.dinos = {}
+		for index = 1, 501 do
+			data.dinos[`d{index}`] = dino(`d{index}`)
+		end
+		T.eq((PlayerData.validate(data)), false, "dinossauros acima do limite")
+		data.dinos.d501 = nil
+		T.eq((PlayerData.validate(data)), true)
 	end)
 
 	T.test("playerdata: toPublic omite grants e meta e copia profundamente", function()
@@ -295,7 +339,7 @@ return function(T, Harness)
 	T.test("adapter: registro corrompido nao e sobrescrito", function()
 		local backend = Harness.newDataStoreBackend()
 		local clock = { now = 1000 }
-		backend.stores["PlayerData_test"] = { [KEY] = { weird = true } }
+		reader(backend):SetAsync(KEY, { weird = true })
 		local adapter = newServer(backend, clock, "A")
 		T.eq(adapter:Load(KEY).status, "error")
 		T.deepEq(stored(backend), { weird = true })
@@ -384,33 +428,91 @@ return function(T, Harness)
 		local adapter = newServer(backend, clock, "A")
 		adapter:Load(KEY)
 
-		local inflight, maxInflight, parked = 0, 0, nil
+		local inflight, maxInflight = 0, 0
 		local real = adapter._store
 		adapter._store = {
 			UpdateAsync = function(_, key, transform)
 				inflight += 1
 				maxInflight = math.max(maxInflight, inflight)
-				if parked == nil then
-					parked = coroutine.running()
-					coroutine.yield()
-				end
-				local result = real:UpdateAsync(key, transform)
+				local ok, result = pcall(real.UpdateAsync, real, key, transform)
 				inflight -= 1
+				if not ok then
+					error(result, 0)
+				end
 				return result
 			end,
 		}
 
-		local results = {}
-		coroutine.wrap(function()
-			table.insert(results, adapter:Save(KEY, { schemaVersion = 1, wallet = { coins = 1 } }).ok)
-		end)()
-		coroutine.wrap(function()
-			table.insert(results, adapter:Save(KEY, { schemaVersion = 1, wallet = { coins = 2 } }).ok)
-		end)()
-		T.eq(inflight, 1, "a segunda escrita espera a primeira")
-		coroutine.resume(parked)
-		T.eq(maxInflight, 1)
-		T.deepEq(results, { true, true })
-		T.eq(stored(backend).data.wallet.coins, 2, "a ordem de chegada e preservada")
+		local finished = {}
+		for coins = 1, 3 do
+			task.spawn(function()
+				adapter:Save(KEY, { schemaVersion = 1, wallet = { coins = coins } })
+				table.insert(finished, coins)
+			end)
+		end
+		for _ = 1, 30 do
+			task.wait()
+		end
+		T.eq(maxInflight, 1, "nunca duas escritas ao mesmo tempo")
+		T.deepEq(finished, { 1, 2, 3 })
+		T.eq(stored(backend).data.wallet.coins, 3, "a ordem de chegada e preservada")
+	end)
+
+	T.test("adapter: a transformacao e reexecutada em conflito sem efeito colateral", function()
+		local backend = Harness.newDataStoreBackend()
+		local clock = { now = 1000 }
+		local adapter = newServer(backend, clock, "A")
+		backend.conflicts.UpdateAsync = 1
+		T.eq(adapter:Load(KEY).status, "new")
+		backend.conflicts.UpdateAsync = 1
+		T.eq(adapter:Save(KEY, { schemaVersion = 1, wallet = { coins = 8 } }).ok, true)
+		backend.conflicts.UpdateAsync = 1
+		local loaded = adapter:Load(KEY)
+		T.eq(loaded.status, "ok")
+		T.eq(loaded.data.wallet.coins, 8)
+	end)
+
+	T.test("adapter: erro depois da escrita aplicada (resultado desconhecido) se resolve no retry", function()
+		local backend = Harness.newDataStoreBackend()
+		local clock = { now = 1000 }
+		local adapter = newServer(backend, clock, "A")
+
+		backend.failuresAfterWrite.UpdateAsync = 1
+		local loaded = adapter:Load(KEY)
+		T.eq(loaded.status, "new", "o lock tomado na tentativa que 'falhou' vale para o retry")
+		T.eq(stored(backend).session.jobId, "A")
+
+		backend.failuresAfterWrite.UpdateAsync = 1
+		T.eq(adapter:Save(KEY, { schemaVersion = 1, wallet = { coins = 11 } }).ok, true)
+		T.eq(stored(backend).data.wallet.coins, 11)
+
+		-- Com release: a primeira tentativa solta o lock, o retry ve o lock solto e reconhece o resultado.
+		backend.failuresAfterWrite.UpdateAsync = 1
+		local result = adapter:Save(KEY, { schemaVersion = 1, wallet = { coins = 12 } }, true)
+		T.eq(result.ok, true)
+		T.eq(stored(backend).data.wallet.coins, 12)
+		T.eq(stored(backend).session, nil)
+
+		-- Release sozinho com resultado desconhecido.
+		adapter:Load(KEY)
+		backend.failuresAfterWrite.UpdateAsync = 1
+		T.eq(adapter:Release(KEY).ok, true)
+		T.eq(stored(backend).session, nil)
+		T.eq(stored(backend).data.wallet.coins, 12)
+	end)
+
+	T.test("adapter: release com resultado desconhecido nao esconde a perda de lock real", function()
+		local backend = Harness.newDataStoreBackend()
+		local clock = { now = 1000 }
+		local serverA = newServer(backend, clock, "A")
+		local serverB = newServer(backend, clock, "B")
+		serverA:Load(KEY)
+		serverA:Save(KEY, { schemaVersion = 1, wallet = { coins = 1 } })
+		clock.now += 500
+		serverB:Load(KEY)
+		serverB:Save(KEY, { schemaVersion = 1, wallet = { coins = 2 } })
+		local result = serverA:Save(KEY, { schemaVersion = 1, wallet = { coins = 3 } }, true)
+		T.eq(result.ok, false)
+		T.eq(stored(backend).data.wallet.coins, 2)
 	end)
 end

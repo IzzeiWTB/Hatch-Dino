@@ -6,21 +6,8 @@ return function(T, Harness)
 	local Upgrades = sandbox.require("ReplicatedStorage/Shared/Config/Upgrades")
 	local Shop = sandbox.require("ReplicatedStorage/Shared/Config/Shop")
 	local Island = sandbox.require("ReplicatedStorage/Shared/Config/Island")
-
-	local SPECIES = {
-		"mossling",
-		"pebbletop",
-		"puddlesnout",
-		"cindertail",
-		"thornback",
-		"cragjaw",
-		"rippleclaw",
-		"emberhorn",
-		"abyssfin",
-		"stonecrown",
-		"worldroot",
-		"solarex",
-	}
+	local Species = sandbox.require("ReplicatedStorage/Shared/Config/Species")
+	local Economy = sandbox.require("ReplicatedStorage/Shared/Config/Economy")
 
 	T.test("ovos: a soma das chances de cada ovo e exatamente 100%", function()
 		T.eq(#Eggs.List, 3)
@@ -40,7 +27,7 @@ return function(T, Harness)
 		for _, egg in Eggs.List do
 			local seen = {}
 			for _, drop in egg.drops do
-				T.ok(table.find(SPECIES, drop.speciesId) ~= nil, drop.speciesId)
+				T.ok(Species.ById[drop.speciesId] ~= nil, drop.speciesId)
 				T.no(seen[drop.speciesId], `repetida em {egg.id}`)
 				seen[drop.speciesId] = true
 			end
@@ -51,7 +38,8 @@ return function(T, Harness)
 		local function byRarity(eggId)
 			local result = {}
 			for _, drop in Eggs.ById[eggId].drops do
-				result[drop.rarity] = (result[drop.rarity] or 0) + drop.chanceBp
+				local rarity = Species.ById[drop.speciesId].rarity
+				result[rarity] = (result[rarity] or 0) + drop.chanceBp
 			end
 			return result
 		end
@@ -96,12 +84,12 @@ return function(T, Harness)
 	end)
 
 	T.test("producao: taxa por raridade, nivel e melhoria", function()
-		T.eq(Production.rate("Common", 1, 0), 1)
-		T.eq(Production.rate("Legendary", 1, 0), 50)
-		T.eq(math.floor(Production.rate("Common", 26, 0) * 1000 + 0.5), 2000) -- +4% x 25
-		T.eq(math.floor(Production.rate("Rare", 1, 5) * 1000 + 0.5), 6000) -- +50%
-		T.eq(Production.rate("Mythic", 1, 0), 0)
-		T.eq(Production.rate("Common", 999, 0), Production.rate("Common", 30, 0))
+		T.eq(Production.rate("mossling", 1, 0), Species.ById.mossling.baseProduction)
+		T.eq(Production.rate("solarex", 1, 0), 50)
+		T.eq(math.floor(Production.rate("mossling", 26, 0) * 1000 + 0.5), 2000) -- +4% x 25
+		T.eq(math.floor(Production.rate("thornback", 1, 5) * 1000 + 0.5), 6000) -- +50%
+		T.eq(Production.rate("not_a_species", 1, 0), 0)
+		T.eq(Production.rate("mossling", 999, 0), Production.rate("mossling", 30, 0))
 	end)
 
 	T.test("producao: acumulo tem teto e relogio para tras vale zero", function()
@@ -128,8 +116,24 @@ return function(T, Harness)
 	T.test("loja: precos de ovos e comida vem das tabelas de origem", function()
 		T.eq(Shop.Items.basic_egg.unitPrice, 100)
 		T.eq(Shop.Items.volcano_egg.eggTypeId, "volcano_egg")
-		T.eq(Shop.Items.basic_food.unitPrice, 5)
+		T.eq(Shop.Items.basic.unitPrice, 5)
 		T.eq(next(Shop.GemItems), nil)
+	end)
+
+	T.test("economia: limites de volume e de frequencia vem de Config/Economy", function()
+		T.eq(Economy.MaxDinos, 500)
+		T.eq(Economy.MaxStoredEggs, 50)
+		T.deepEq(Economy.RateLimits.Default, { burst = 16, perSecond = 8 })
+		T.deepEq(Economy.RateLimits.Rules.BattleAction, { burst = 8, perSecond = 4 })
+		T.eq(Economy.RateLimits.Rules.RequestSnapshot.perSecond, 0.2)
+		T.eq(Economy.RateLimits.RecentRequestIds, 64)
+	end)
+
+	T.test("comida: tipo basic define consumo e XP", function()
+		local Food = sandbox.require("ReplicatedStorage/Shared/Config/Food")
+		T.eq(Food.Items.basic.foodCost, 1)
+		T.eq(Food.Items.basic.xp, 10)
+		T.eq(Food.DefaultId, "basic")
 	end)
 
 	T.test("ilha: seis ninhos e precos de abertura para os quatro ultimos", function()

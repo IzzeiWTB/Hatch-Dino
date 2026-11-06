@@ -64,6 +64,26 @@ local function deepCopy(value: any): any
 	return copy
 end
 
+local function deepEqual(a: any, b: any): boolean
+	if a == b then
+		return true
+	end
+	if type(a) ~= "table" or type(b) ~= "table" then
+		return false
+	end
+	for key, value in a do
+		if not deepEqual(value, b[key]) then
+			return false
+		end
+	end
+	for key in b do
+		if a[key] == nil then
+			return false
+		end
+	end
+	return true
+end
+
 -- Armazenamento em memoria com a mesma interface de UpdateAsync.
 local function newMemoryStore()
 	local records: { [string]: any } = {}
@@ -238,6 +258,11 @@ function DataStoreAdapter.Save(self: Adapter, key: string, data: any, release: b
 		local outcome: SaveResult? = nil
 		local function transform(current: any): any?
 			outcome = nil
+			if release == true and isEnvelope(current) and current.session == nil and deepEqual(current.data, data) then
+				-- Uma tentativa anterior com release ja foi aplicada (resultado desconhecido): nada a fazer.
+				outcome = { ok = true }
+				return nil
+			end
 			if not isEnvelope(current) or current.session == nil or current.session.jobId ~= self._jobId then
 				outcome = { ok = false, reason = "lost_lock" }
 				return nil

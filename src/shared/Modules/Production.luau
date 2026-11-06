@@ -2,14 +2,15 @@
 -- Producao de Coins. Modulo puro: o servidor calcula e credita, o cliente so exibe. Dono: gameplay.
 
 local Economy = require(script.Parent.Parent.Config.Economy)
+local Species = require(script.Parent.Parent.Config.Species)
 local Upgrades = require(script.Parent.Parent.Config.Upgrades)
 
 local Production = {}
 
--- Coins por segundo de um dinossauro: base da raridade x bonus de nivel x bonus de melhoria.
-function Production.rate(rarity: string, level: number, productionUpgradeLevel: number): number
-	local base = (Economy.ProductionByRarity :: { [string]: number })[rarity]
-	if base == nil then
+-- Coins por segundo: baseProduction da especie x bonus de nivel x bonus de melhoria.
+function Production.rate(speciesId: string, level: number, productionUpgradeLevel: number): number
+	local species = Species.ById[speciesId]
+	if species == nil then
 		return 0
 	end
 	local clampedLevel = math.clamp(math.floor(level), 1, Economy.MaxLevel)
@@ -17,7 +18,7 @@ function Production.rate(rarity: string, level: number, productionUpgradeLevel: 
 	local def = Upgrades.ById.production
 	local upgradeLevel = math.clamp(math.floor(productionUpgradeLevel), 0, def.maxLevel)
 	local upgradeFactor = 1 + def.effectPerLevel * upgradeLevel
-	return base * levelFactor * upgradeFactor
+	return species.baseProduction * levelFactor * upgradeFactor
 end
 
 -- Moedas acumuladas e ainda nao coletadas, com teto de acumulo. Relogio para tras conta como zero.

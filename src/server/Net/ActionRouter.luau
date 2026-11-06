@@ -99,11 +99,10 @@ local function logWarning(self: Router, message: string)
 	end
 end
 
+local requestIdValidator = Schema.id()
+
 local function isValidRequestId(requestId: any): boolean
-	return type(requestId) == "string"
-		and #requestId >= 1
-		and #requestId <= Limits.RequestIdMaxLength
-		and string.find(requestId, "^[%w_%-]+$") ~= nil
+	return (requestIdValidator(requestId))
 end
 
 local function respond(

@@ -1,15 +1,15 @@
 --!strict
--- Alimentos. Comecamos com um unico alimento basico; a estrutura aceita outros. Dono: gameplay.
+-- Alimentos (FeedDino.foodId). O recurso e unico, wallet.food; cada tipo define consumo e XP. Dono: gameplay.
 
-export type FoodItem = { id: string, xp: number, coinPrice: number }
+export type FoodItem = { id: string, xp: number, foodCost: number, coinPrice: number }
 
 local items: { [string]: FoodItem } = {
-	basic_food = { id = "basic_food", xp = 10, coinPrice = 5 },
+	basic = { id = "basic", xp = 10, foodCost = 1, coinPrice = 5 },
 }
 
 return table.freeze({
 	Items = items,
-	DefaultId = "basic_food",
+	DefaultId = "basic",
 	-- Maximo de unidades por acao de alimentar.
 	MaxFeedQuantity = 99,
 })

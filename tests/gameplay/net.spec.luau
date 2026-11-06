@@ -144,13 +144,13 @@ return function(T, Harness)
 		registerBuy(ctx, calls)
 		local player = ctx.sandbox.addPlayer(1)
 		local payload = { itemId = "basic_egg", qty = 1 }
-		for index, requestId in { "", string.rep("a", 37), "has space", 12, true, {} } do
+		for index, requestId in { "", string.rep("a", 65), "has space", 12, true, {} } do
 			ctx.clock.now += 10
 			T.eq(ctx.router:Handle(player, "BuyItem", requestId, payload), "INVALID_PAYLOAD", `caso {index}`)
 		end
 		T.eq(#calls, 0)
 		T.eq(#ctx.results(), 0)
-		T.eq(ctx.router:Handle(player, "BuyItem", string.rep("a", 36), payload), "OK")
+		T.eq(ctx.router:Handle(player, "BuyItem", string.rep("a", 64), payload), "OK")
 	end)
 
 	T.test("router: a janela de requestIds recentes descarta os mais antigos", function()
@@ -159,12 +159,12 @@ return function(T, Harness)
 		registerBuy(ctx, calls)
 		local player = ctx.sandbox.addPlayer(1)
 		local payload = { itemId = "basic_egg", qty = 1 }
-		for index = 1, 129 do
+		for index = 1, 65 do
 			ctx.clock.now += 10
 			ctx.router:Handle(player, "BuyItem", `id-{index}`, payload)
 		end
 		ctx.clock.now += 10
-		T.eq(ctx.router:Handle(player, "BuyItem", "id-129", payload), "DUPLICATE_REQUEST")
+		T.eq(ctx.router:Handle(player, "BuyItem", "id-65", payload), "DUPLICATE_REQUEST")
 		ctx.clock.now += 10
 		T.eq(ctx.router:Handle(player, "BuyItem", "id-1", payload), "OK", "o mais antigo saiu da janela")
 	end)
@@ -184,9 +184,9 @@ return function(T, Harness)
 				limited += 1
 			end
 		end
-		T.eq(accepted, 10, "burst padrao")
-		T.eq(limited, 15)
-		T.eq(#calls, 10)
+		T.eq(accepted, 16, "burst padrao")
+		T.eq(limited, 9)
+		T.eq(#calls, 16)
 		ctx.clock.now += 1
 		T.eq(ctx.router:Handle(player, "BuyItem", "later-1", payload), "OK")
 	end)
@@ -212,7 +212,7 @@ return function(T, Harness)
 		end)
 		local a, b = ctx.sandbox.addPlayer(1), ctx.sandbox.addPlayer(2)
 		local payload = { itemId = "basic_egg", qty = 1 }
-		for index = 1, 12 do
+		for index = 1, 16 do
 			ctx.router:Handle(a, "BuyItem", `a-{index}`, payload)
 		end
 		T.eq(ctx.router:Handle(a, "BuyItem", "a-more", payload), "RATE_LIMITED")

@@ -142,6 +142,26 @@ function PlayerData.validate(data: any): (boolean, string?)
 		return false, "stats.lifetimeCoins is invalid"
 	end
 
+	local dinoCount = 0
+	for _ in data.dinos do
+		dinoCount += 1
+	end
+	if dinoCount > Economy.MaxDinos then
+		return false, "too many dinos"
+	end
+	local storedEggs = 0
+	for eggId, egg in data.eggs do
+		if type(egg) ~= "table" or egg.id ~= eggId then
+			return false, "egg id mismatch"
+		end
+		if egg.state == "stored" then
+			storedEggs += 1
+		end
+	end
+	if storedEggs > Economy.MaxStoredEggs then
+		return false, "too many stored eggs"
+	end
+
 	local nests = data.island.nests
 	if type(nests) ~= "table" then
 		return false, "island.nests is missing"
@@ -175,6 +195,14 @@ function PlayerData.validate(data: any): (boolean, string?)
 				return false, "nest dino link is broken"
 			end
 		end
+	end
+
+	local teamSize = 0
+	for _ in data.team do
+		teamSize += 1
+	end
+	if teamSize > 3 or teamSize ~= #data.team then
+		return false, "team is too large or has gaps"
 	end
 
 	local seen: { [string]: boolean } = {}

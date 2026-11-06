@@ -1,5 +1,14 @@
+local task = require("@lune/task")
+
 return function(T, Harness)
 	local KEY = "Player_1"
+
+	-- Cada operacao do DataStore falso cede; deixa as tarefas pendentes terminarem.
+	local function settle(ticks)
+		for _ = 1, ticks or 40 do
+			task.wait()
+		end
+	end
 
 	local function newServer(backend, clock, jobId, overrides)
 		local sandbox = Harness.new({ dataStoreBackend = backend })
@@ -19,11 +28,13 @@ return function(T, Harness)
 			wait = function(seconds)
 				table.insert(ctx.waits, seconds)
 				clock.now += seconds
+				task.wait()
 			end,
 			delay = function(_, callback)
 				table.insert(ctx.delayed, callback)
 			end,
 			lockedRetries = 2,
+			autosaveTick = 1e9, -- os testes chamam Autosave() na mao
 			lockedRetryDelay = 3,
 		}
 		for name, value in overrides or {} do
@@ -32,18 +43,35 @@ return function(T, Harness)
 		ctx.DataService.Configure(config)
 		ctx.Bootstrap.Run({ ctx.DataService, ctx.EconomyService, ctx.NetService })
 
+		-- Entra e espera terminar a carga (carregado ou expulso).
 		function ctx.join(userId)
+			local player = ctx.joinNoWait(userId)
+			for _ = 1, 400 do
+				if ctx.DataService.Get(player) ~= nil or player.kicked ~= nil then
+					break
+				end
+				task.wait()
+			end
+			return player
+		end
+
+		function ctx.joinNoWait(userId)
 			local player = sandbox.addPlayer(userId)
 			sandbox.fakes.Players.PlayerAdded:Fire(player)
 			return player
 		end
 
-		function ctx.leave(player)
+		function ctx.leaveNoWait(player)
 			local index = table.find(sandbox.players, player)
 			if index then
 				table.remove(sandbox.players, index)
 			end
 			sandbox.fakes.Players.PlayerRemoving:Fire(player)
+		end
+
+		function ctx.leave(player)
+			ctx.leaveNoWait(player)
+			settle()
 		end
 
 		function ctx.remote(name)
@@ -61,8 +89,19 @@ return function(T, Harness)
 		return Harness.newDataStoreBackend(), { now = 1000000 }
 	end
 
+	local function reader(backend)
+		return Harness.new({ dataStoreBackend = backend }).fakes.DataStoreService:GetDataStore("PlayerData_v1")
+	end
+
 	local function stored(backend)
-		return backend.stores["PlayerData_v1"][KEY]
+		return reader(backend):GetAsync(KEY)
+	end
+
+	-- Edita o registro salvo (simula save antigo, corrompido ou de outra versao).
+	local function poke(backend, mutate)
+		local record = stored(backend)
+		mutate(record)
+		reader(backend):SetAsync(KEY, record)
 	end
 
 	-- DataService -------------------------------------------------------------------------------
@@ -187,16 +226,19 @@ return function(T, Harness)
 		local player = server.join(1)
 		local lockedAtStart = stored(backend).session.lockedAt
 		server.DataService.Autosave()
+		settle()
 		T.eq(stored(backend).session.lockedAt, lockedAtStart, "ainda nao e a hora")
 
 		clock.now += 181
 		server.DataService.Autosave()
+		settle()
 		T.eq(stored(backend).session.lockedAt, clock.now)
 		T.eq(stored(backend).data.meta.lastSavedAt, clock.now)
 		T.ok(server.DataService.Get(player) ~= nil)
 
 		local writes = backend.writes
 		server.DataService.Autosave()
+		settle()
 		T.eq(backend.writes, writes, "nao salva de novo antes do proximo intervalo")
 	end)
 
@@ -217,8 +259,9 @@ return function(T, Harness)
 		local first = seed.join(1)
 		seed.leave(first)
 
-		local saved = stored(backend)
-		saved.data.schemaVersion = 99
+		poke(backend, function(record)
+			record.data.schemaVersion = 99
+		end)
 		local server = newServer(backend, clock, "B")
 		local player = server.join(1)
 		T.eq(server.DataService.Get(player), nil)
@@ -226,9 +269,10 @@ return function(T, Harness)
 		T.eq(stored(backend).data.schemaVersion, 99, "dados intactos")
 		T.eq(stored(backend).session, nil, "lock devolvido")
 
-		local current = stored(backend)
-		current.data.schemaVersion = 1
-		current.data.wallet.coins = -5
+		poke(backend, function(record)
+			record.data.schemaVersion = 1
+			record.data.wallet.coins = -5
+		end)
 		local second = server.join(1)
 		T.eq(server.DataService.Get(second), nil)
 		T.eq(stored(backend).data.wallet.coins, -5, "o save ruim nao e consertado as escondidas")
@@ -239,8 +283,10 @@ return function(T, Harness)
 		local seed = newServer(backend, clock, "A")
 		local first = seed.join(1)
 		seed.leave(first)
-		stored(backend).data.settings = nil
-		stored(backend).data.wallet.food = nil
+		poke(backend, function(record)
+			record.data.settings = nil
+			record.data.wallet.food = nil
+		end)
 
 		local server = newServer(backend, clock, "B")
 		local player = server.join(1)
@@ -252,31 +298,47 @@ return function(T, Harness)
 	T.test("data: jogador que sai durante a carga devolve o lock", function()
 		local backend, clock = newWorld()
 		local server = newServer(backend, clock, "A")
-		local realFactory = server.sandbox.fakes.DataStoreService.GetDataStore
-		local parked
-		server.sandbox.fakes.DataStoreService.GetDataStore = function(service, name)
-			local store = realFactory(service, name)
-			local update = store.UpdateAsync
-			function store:UpdateAsync(key, transform)
-				if parked == nil then
-					parked = coroutine.running()
-					coroutine.yield()
-				end
-				return update(self, key, transform)
-			end
-			return store
-		end
-		server.DataService.Configure({})
-
-		local player = server.sandbox.addPlayer(1)
-		coroutine.wrap(function()
-			server.sandbox.fakes.Players.PlayerAdded:Fire(player)
-		end)()
-		T.ok(parked ~= nil, "a carga esta em andamento")
-		server.leave(player)
-		coroutine.resume(parked)
+		local player = server.joinNoWait(1)
+		server.leaveNoWait(player)
+		settle(80)
 		T.eq(server.DataService.Get(player), nil)
 		T.eq(stored(backend).session, nil, "lock liberado")
+	end)
+
+	T.test("data: saida com erro depois da escrita aplicada ainda deixa o save correto", function()
+		local backend, clock = newWorld()
+		local server = newServer(backend, clock, "A")
+		local player = server.join(1)
+		server.DataService.Get(player).wallet.coins = 808
+		backend.failuresAfterWrite.UpdateAsync = 1
+		server.leave(player)
+		T.eq(stored(backend).data.wallet.coins, 808)
+		T.eq(stored(backend).session, nil)
+		local again = server.join(1)
+		T.eq(server.DataService.Get(again).wallet.coins, 808)
+	end)
+
+	T.test("data: autosave em andamento nao atropela o save final da saida", function()
+		local backend, clock = newWorld()
+		local server = newServer(backend, clock, "A")
+		local player = server.join(1)
+		server.DataService.Get(player).wallet.coins = 1
+		clock.now += 181
+		server.DataService.Autosave()
+		server.DataService.Get(player).wallet.coins = 2
+		server.leave(player)
+		T.eq(stored(backend).data.wallet.coins, 2)
+		T.eq(stored(backend).session, nil)
+	end)
+
+	T.test("data: reentrar logo apos sair espera o save anterior e ve os dados novos", function()
+		local backend, clock = newWorld()
+		local server = newServer(backend, clock, "A")
+		local player = server.join(1)
+		server.DataService.Get(player).wallet.coins = 4242
+		server.leaveNoWait(player)
+		local again = server.join(1)
+		T.eq(server.DataService.Get(again).wallet.coins, 4242)
 	end)
 
 	T.test("rede: RequestSnapshot envia so o estado publico, com versao e serverNow", function()
@@ -295,7 +357,11 @@ return function(T, Harness)
 		T.eq(snapshot.state.meta, nil)
 		T.eq(server.remote("ActionResult").fired[1].args[1].code, "OK")
 
-		server.sandbox:advance(10)
+		server.request(player, "RequestSnapshot", "snap-1b", {})
+		T.eq(#server.remote("StateSnapshot").fired, 1, "snapshot e limitado a 1 a cada 5 s")
+		T.eq(server.remote("ActionResult").fired[2].args[1].code, "RATE_LIMITED")
+
+		server.sandbox:advance(6)
 		server.request(player, "RequestSnapshot", "snap-2", {})
 		T.eq(server.remote("StateSnapshot").fired[2].args[1].version, 2)
 	end)

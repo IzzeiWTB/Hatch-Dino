@@ -22,6 +22,9 @@ end
 function NetService.Start()
 	ActionRouter.Start({
 		remotes = remotes,
+		clock = function(): number
+			return workspace:GetServerTimeNow()
+		end,
 		isLoaded = function(player: Player): boolean
 			return DataService.Get(player) ~= nil
 		end,

@@ -8,11 +8,12 @@ local Economy = {
 	MaxWallet = 1e12,
 
 	MaxLevel = 30,
+
+	-- Volumes por jogador (protegem o limite de 4 MB por chave; acima disso: INVENTORY_FULL).
+	MaxDinos = 500,
+	MaxStoredEggs = 50,
 	-- Bonus de producao por nivel acima do 1 (0,04 = +4%).
 	LevelProductionBonus = 0.04,
-
-	-- Coins por segundo na raridade base.
-	ProductionByRarity = { Common = 1, Rare = 4, Epic = 15, Legendary = 50 },
 
 	-- XP para subir do nivel n: Base + Step (n-1) + Curve (n-1)(n-2)/2. Gera 20, 35, 55, 80.
 	Xp = { Base = 20, Step = 15, Curve = 5 },
@@ -26,6 +27,21 @@ local Economy = {
 	-- Quantos grantIds recentes ficam salvos para impedir credito duplo.
 	GrantHistoryLimit = 256,
 	GrantIdMaxLength = 100,
+
+	-- Limites de frequencia por jogador: balde de fichas (burst de uma vez, perSecond de reposicao).
+	RateLimits = {
+		Default = { burst = 16, perSecond = 8 },
+		Rules = {
+			BattleAction = { burst = 8, perSecond = 4 },
+			RequestSnapshot = { burst = 1, perSecond = 0.2 },
+			UpdateSettings = { burst = 5, perSecond = 1 },
+			CollectAll = { burst = 3, perSecond = 1 },
+		},
+		-- Todas as acoes somadas.
+		Global = { burst = 40, perSecond = 20 },
+		-- requestIds recentes lembrados por jogador.
+		RecentRequestIds = 64,
+	},
 }
 
 return table.freeze(Economy)
