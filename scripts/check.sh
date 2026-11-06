@@ -7,10 +7,12 @@ cd "$(dirname "$0")/.."
 common_git_dir="$(git rev-parse --path-format=absolute --git-common-dir)"
 tools_dir="$(dirname "$common_git_dir")/.tools"
 mkdir -p "$tools_dir"
-defs="$tools_dir/globalTypes.d.luau"
+# Mesma versao do luau-lsp fixada em aftman.toml.
+luau_lsp_version="1.70.1"
+defs="$tools_dir/globalTypes-$luau_lsp_version.d.luau"
 if [ ! -s "$defs" ]; then
 	curl -fsSL -o "$defs" \
-		"https://raw.githubusercontent.com/JohnnyMorganz/luau-lsp/main/scripts/globalTypes.d.luau" ||
+		"https://raw.githubusercontent.com/JohnnyMorganz/luau-lsp/$luau_lsp_version/scripts/globalTypes.d.luau" ||
 		{ echo "Falha ao baixar as definicoes de tipos do Roblox"; exit 1; }
 fi
 
