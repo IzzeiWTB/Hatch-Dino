@@ -2,6 +2,7 @@ return function(T, Harness)
 	local sandbox = Harness.new()
 	local Stats = sandbox.require("ReplicatedStorage/Shared/Modules/Stats")
 	local StatFormula = sandbox.require("ReplicatedStorage/Shared/Config/StatFormula")
+	local Economy = sandbox.require("ReplicatedStorage/Shared/Config/Economy")
 	local Species = sandbox.require("ReplicatedStorage/Shared/Config/Species")
 
 	local ZERO = { hp = 0, attack = 0, defense = 0, speed = 0 }
@@ -19,7 +20,7 @@ return function(T, Harness)
 
 	T.test("stats: nivel maior nunca reduz atributos e HP cresce", function()
 		local previous = Stats.derive("thornback", 1, ZERO, nil)
-		for level = 2, StatFormula.MaxLevel do
+		for level = 2, Economy.MaxLevel do
 			local current = Stats.derive("thornback", level, ZERO, nil)
 			T.ok(current.hp > previous.hp, `hp nivel {level}`)
 			T.ok(current.attack >= previous.attack and current.defense >= previous.defense, `nivel {level}`)
@@ -28,16 +29,28 @@ return function(T, Harness)
 		end
 	end)
 
+	T.test("stats: nivel maximo tem fonte unica em Economy", function()
+		T.eq((StatFormula :: any).MaxLevel, nil)
+		T.deepEq(
+			Stats.derive("mossling", Economy.MaxLevel + 1, ZERO, nil),
+			Stats.derive("mossling", Economy.MaxLevel, ZERO, nil)
+		)
+		T.ok(
+			Stats.derive("mossling", Economy.MaxLevel, ZERO, nil).hp
+				> Stats.derive("mossling", Economy.MaxLevel - 1, ZERO, nil).hp
+		)
+	end)
+
 	T.test("stats: respeita nivel maximo e minimo", function()
-		local atMax = Stats.derive("solarex", StatFormula.MaxLevel, ZERO, nil)
-		T.deepEq(Stats.derive("solarex", StatFormula.MaxLevel + 50, ZERO, nil), atMax)
+		local atMax = Stats.derive("solarex", Economy.MaxLevel, ZERO, nil)
+		T.deepEq(Stats.derive("solarex", Economy.MaxLevel + 50, ZERO, nil), atMax)
 		T.deepEq(Stats.derive("solarex", 0, ZERO, nil), Stats.derive("solarex", 1, ZERO, nil))
 		T.deepEq(Stats.derive("solarex", -3, ZERO, nil), Stats.derive("solarex", 1, ZERO, nil))
 	end)
 
 	T.test("stats: resultado sao inteiros positivos", function()
 		for _, species in Species.List do
-			for _, level in { 1, 2, 15, StatFormula.MaxLevel } do
+			for _, level in { 1, 2, 15, Economy.MaxLevel } do
 				local s = Stats.derive(species.id, level, { hp = 1, attack = 1, defense = 1, speed = 1 }, nil)
 				for _, value in { s.hp, s.attack, s.defense, s.speed } do
 					T.eq(value, math.floor(value))

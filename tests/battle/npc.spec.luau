@@ -9,6 +9,7 @@ return function(T, Harness)
 	local Species = sandbox.require("ReplicatedStorage/Shared/Config/Species")
 	local Skills = sandbox.require("ReplicatedStorage/Shared/Config/Skills")
 	local StatFormula = sandbox.require("ReplicatedStorage/Shared/Config/StatFormula")
+	local Economy = sandbox.require("ReplicatedStorage/Shared/Config/Economy")
 	local BattleConfig = sandbox.require("ReplicatedStorage/Shared/Config/Battle")
 
 	local ZERO = { hp = 0, attack = 0, defense = 0, speed = 0 }
@@ -41,7 +42,7 @@ return function(T, Harness)
 			T.ok(npc.rewards.coins > 0 and npc.rewards.food >= 0)
 			for _, member in npc.team do
 				T.ok(Species.ById[member.speciesId] ~= nil, member.speciesId)
-				T.ok(member.level >= 1 and member.level <= StatFormula.MaxLevel)
+				T.ok(member.level >= 1 and member.level <= Economy.MaxLevel)
 			end
 		end
 	end)
