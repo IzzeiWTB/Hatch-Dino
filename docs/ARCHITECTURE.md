@@ -312,6 +312,19 @@ BattleResult = {
 
 `Config/Ranking` define os quatro quadros: `BattleRanking`, `RichestPlayers`, `DinoCollection`, `BattleChampions`. O nome de cada OrderedDataStore inclui `seasonId`, preparado para temporadas. Valores inteiros. Escrita periódica, leitura com cache de 5 minutos: o orçamento de `GetSortedAsync` por servidor é só `5 + numPlayers × 2` por minuto.
 
+### Etapa 3: primeira experiência jogável
+
+**Critério de pronto:** o jogador entra, recebe a própria ilha, incuba e choca um ovo com animação, vê o dinossauro no inventário, coloca no ninho, vê Coins acumulando, coleta, sai, volta e encontra tudo como deixou, com a tela de recompensa offline.
+
+- **Primeiro ovo:** perfil novo nasce com 1 Basic Egg em `eggs`, estado `stored`. O tutorial da Etapa 6 só orienta.
+- **Ilhas:** `IslandService` reserva um slot livre por jogador, gera `Workspace.Islands.Island_<slot>` por código, leva o personagem até lá e libera o slot na saída. O slot nunca é salvo. `Config/Island.MaxIslands` limita os slots e precisa cobrir `Players.MaxPlayers`.
+- **Ninhos no mundo:** cada ninho é um Model com `ProximityPrompt` e os atributos `NestId` e `OwnerUserId`. O prompt só abre o painel no cliente do dono. A ação continua sendo `AssignNest`, `UnassignNest` ou `CollectNest`, sempre validada contra os dados de quem enviou, então nenhum cliente alcança a ilha de outro.
+- **Modelos:** `src/shared/Visual/DinoModelFactory.build(speciesId) -> Model`, de `ui-ux`, sem API de cliente. O servidor coloca o modelo no ninho, e as telas reutilizam a mesma função em `ViewportFrame`.
+- **Sorteio:** `EggService` sorteia na eclosão, só no servidor, com `individual` entre 0 e `StatFormula.IndividualMax`. `ActionResult.data` de `HatchEgg` traz `{ dinoId, speciesId }`, usado na revelação. A eclosão chama `DataService.SaveNow`.
+- **Produção:** nada é somado por tick. O acúmulo de um ninho é `Production.rate × min(now - lastCollectedAt, teto)`, e o cliente exibe a mesma conta a partir de `serverNow`.
+- **Offline:** na carga, `ProductionService` calcula o período desde `meta.lastSeenAt`, credita por `Grant` com `grantId = offline:<lastSeenAt>` e avança `lastCollectedAt`. O cliente recebe `GameEvent { kind = "offlineReward", payload = { coins, seconds } }`. Relógio voltando para trás rende 0, nunca valor negativo.
+- **Handlers:** entre validar e alterar dados não pode haver `yield`. `SaveNow` vem depois da alteração. O save final da saída espera a ação em andamento do jogador.
+
 ## 8. Economia inicial (provisória)
 
 | Recurso | Fontes | Usos |
