@@ -384,7 +384,8 @@ Etapa só fecha com testes verdes e roteiro no Studio executado pelo usuário qu
 - **Git:** cada implementador trabalha no próprio worktree em `.worktrees/<agente>` e branch `feat/<agente>/<tema>`. Só o líder integra em `master`. Nunca `git checkout` na pasta principal, pois ela é compartilhada.
 - **Portão de qualidade:** `./scripts/check.sh [filtro]`, no Git Bash. Roda StyLua, selene, checagem de tipos, testes e `rojo build`. Formate com `stylua src tests`. Ferramentas em `~/.aftman/bin`.
 - **Testes:** módulos puros seguem TDD, com specs em `tests/<área>/*.spec.luau`, no formato `return function(T, Harness) ... end`. `Harness.new()` monta a árvore real do Rojo e carrega módulos por caminho, como `sandbox.require("ServerScriptService/Server/Services/DataService")`. O harness oferece relógio controlado (`sandbox:advance`), DataStore falso com falhas injetáveis (`sandbox.dataStoreBackend.failures`) e backend compartilhável para simular dois servidores. Mudanças em `tests/lib` passam pelo líder.
-- **Limite do harness:** ele prova lógica, não o motor. Interface, física, replicação e DataStore real só são verificados no Studio.
+- **Interface nos testes:** instâncias de GUI criadas com `Instance.new` usam a API real do Roblox via `@lune/roblox`, o que recusa classe, propriedade, tipo e enum inválidos. Todo componente e toda tela precisam ser montados em um spec. Eventos disparam com `objeto.Activated:Fire()`. `TweenService` aplica o destino na hora. Evento ou serviço que faltar no harness: peça ao líder.
+- **Limite do harness:** ele prova lógica e uso correto da API, não o motor. Aparência, layout, física, replicação e DataStore real só são verificados no Studio.
 - **APIs Roblox:** confira na documentação atual antes de usar. Não invente API.
 - **Escopo do MVP:** sem roubo, cruzamento, trading, clãs ou batalha em tempo real. Nada de comentário "implementar depois" em função que faz parte do escopo.
 
