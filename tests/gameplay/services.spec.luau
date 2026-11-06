@@ -1,3 +1,4 @@
+local serde = require("@lune/serde")
 local task = require("@lune/task")
 
 return function(T, Harness)
@@ -10,8 +11,12 @@ return function(T, Harness)
 		end
 	end
 
-	local function newServer(backend, clock, jobId, overrides)
-		local sandbox = Harness.new({ dataStoreBackend = backend })
+	local function newServer(backend, clock, jobId, overrides, harnessOptions)
+		local sandbox = Harness.new({
+			dataStoreBackend = backend,
+			studio = harnessOptions and harnessOptions.studio,
+			dataStoreUnavailable = harnessOptions and harnessOptions.dataStoreUnavailable,
+		})
 		rawset(sandbox.game, "JobId", jobId)
 		local ctx = { sandbox = sandbox, clock = clock, delayed = {}, waits = {}, kicked = {} }
 
@@ -339,6 +344,88 @@ return function(T, Harness)
 		server.leaveNoWait(player)
 		local again = server.join(1)
 		T.eq(server.DataService.Get(again).wallet.coins, 4242)
+	end)
+
+	-- Leitura crua do backend: GetAsync cede e daria tempo ao save, escondendo o defeito.
+	local function rawCoins(backend)
+		local encoded = backend.stores["PlayerData_v1"] and backend.stores["PlayerData_v1"]["Player_1"]
+		if encoded == nil then
+			return nil
+		end
+		local record = serde.decode("json", encoded).value
+		return record.data and record.data.wallet.coins
+	end
+
+	T.test("data: BindToClose espera o save de quem acabou de sair", function()
+		local backend, clock = newWorld()
+		local server = newServer(backend, clock, "A")
+		local player = server.join(1)
+		server.DataService.Get(player).wallet.coins = 7777
+		server.leaveNoWait(player)
+		server.sandbox.closeHandler()
+		T.eq(rawCoins(backend), 7777, "o servidor so pode fechar depois do save")
+	end)
+
+	T.test("data: BindToClose espera a saida mesmo quando o save precisa de retry", function()
+		local backend, clock = newWorld()
+		local server = newServer(backend, clock, "A")
+		local player = server.join(1)
+		server.DataService.Get(player).wallet.coins = 7777
+		backend.failures.UpdateAsync = 1
+		server.leaveNoWait(player)
+		server.DataService.SaveAllAndRelease()
+		T.eq(rawCoins(backend), 7777)
+		T.eq(backend.failures.UpdateAsync, 0, "o retry realmente aconteceu")
+	end)
+
+	T.test("data: BindToClose espera autosave e SaveNow em andamento", function()
+		local backend, clock = newWorld()
+		local server = newServer(backend, clock, "A")
+		local player = server.join(1)
+		server.DataService.Get(player).wallet.coins = 11
+		clock.now += 181
+		server.DataService.Autosave() -- em voo
+		server.DataService.Get(player).wallet.coins = 22
+		task.spawn(server.DataService.SaveNow, player) -- em voo, enfileirado
+		server.DataService.SaveAllAndRelease()
+		T.eq(rawCoins(backend), 22)
+		T.eq(stored(backend).session, nil, "lock liberado ao fechar")
+	end)
+
+	T.test("data: BindToClose salva varios jogadores, saindo ou nao", function()
+		local backend, clock = newWorld()
+		local server = newServer(backend, clock, "A")
+		local first = server.join(1)
+		local second = server.join(2)
+		server.DataService.Get(first).wallet.coins = 31
+		server.DataService.Get(second).wallet.coins = 32
+		server.leaveNoWait(first)
+		server.DataService.SaveAllAndRelease()
+		local encoded2 = backend.stores["PlayerData_v1"]["Player_2"]
+		T.eq(rawCoins(backend), 31)
+		T.eq(serde.decode("json", encoded2).value.data.wallet.coins, 32)
+	end)
+
+	T.test("data: DataStore indisponivel no Studio cai para memoria e avisa", function()
+		local backend, clock = newWorld()
+		local server = newServer(backend, clock, "A", nil, { studio = true, dataStoreUnavailable = true })
+		local player = server.join(1)
+		local data = server.DataService.Get(player)
+		T.ok(data ~= nil, "o jogador joga mesmo assim")
+		data.wallet.coins = 55
+		server.leave(player)
+		local again = server.join(1)
+		T.eq(server.DataService.Get(again).wallet.coins, 55, "a memoria guarda enquanto o servidor vive")
+		T.eq(backend.writes, 0, "nada vai ao DataStore real")
+	end)
+
+	T.test("data: DataStore indisponivel fora do Studio recusa a carga e nao grava", function()
+		local backend, clock = newWorld()
+		local server = newServer(backend, clock, "A", nil, { studio = false, dataStoreUnavailable = true })
+		local player = server.join(1)
+		T.eq(server.DataService.Get(player), nil)
+		T.ok(player.kicked ~= nil, "o jogador sai com mensagem")
+		T.eq(backend.writes, 0)
 	end)
 
 	T.test("data: mutar Get depois de salvar nao altera o que foi gravado ate o proximo save", function()

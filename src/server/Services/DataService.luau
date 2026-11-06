@@ -37,6 +37,8 @@ type Session = {
 	patchScheduled: boolean,
 	nextSaveAt: number,
 	saving: boolean,
+	-- Quantos saves desta sessao estao em andamento (saida, autosave, SaveNow).
+	inflight: number,
 	lockLost: boolean,
 }
 
@@ -89,8 +91,29 @@ end
 local function getAdapter(): DataStoreAdapter.Adapter
 	if adapter == nil then
 		local jobId = game.JobId
+		local found, store = pcall(function()
+			return DataStoreService:GetDataStore(DATASTORE_NAME)
+		end)
+		local maxAttempts = nil
+		if not found then
+			if RunService:IsStudio() then
+				warn(
+					"DataService: DataStore is unavailable in Studio (publish the place and enable API access). Using in-memory storage: progress will NOT persist."
+				)
+				store = DataStoreAdapter.NewMemoryStore()
+			else
+				warn(`DataService: DataStore is unavailable: {tostring(store)}`)
+				store = {
+					UpdateAsync = function()
+						error("DataStore is unavailable", 0)
+					end,
+				}
+				maxAttempts = 1
+			end
+		end
 		adapter = DataStoreAdapter.new({
-			store = DataStoreService:GetDataStore(DATASTORE_NAME),
+			store = store,
+			maxAttempts = maxAttempts,
 			jobId = if jobId ~= "" then jobId else Guid.new(),
 			now = config.now,
 			wait = config.wait,
@@ -198,7 +221,15 @@ local function persist(session: Session, release: boolean): boolean
 	local now = config.now()
 	data.meta.lastSavedAt = now
 	data.meta.lastSeenAt = now
-	local result = getAdapter():Save(session.key, data, release)
+	session.inflight += 1
+	local called, result = pcall(function()
+		return getAdapter():Save(session.key, data, release)
+	end)
+	session.inflight -= 1
+	if not called then
+		warn(`DataService: save raised for {session.key}: {tostring(result)}`)
+		return false
+	end
 	if result.ok then
 		return true
 	end
@@ -243,6 +274,7 @@ local function loadPlayer(player: Player)
 		patchScheduled = false,
 		nextSaveAt = 0,
 		saving = false,
+		inflight = 0,
 		lockLost = false,
 	}
 	sessions[player] = session
@@ -343,24 +375,39 @@ end
 
 -- Salva todos e libera os locks. Usado pelo BindToClose; publico para teste.
 function DataService.SaveAllAndRelease()
-	local pending = 0
+	-- Espera TODO save em andamento, inclusive o de quem acabou de sair (state "leaving"): o ultimo
+	-- jogador saindo e o Roblox fechando o servidor e o caso mais comum.
+	local tracked: { Session } = {}
 	for _, session in sessions do
+		if session.data ~= nil and session.state ~= "closed" then
+			table.insert(tracked, session)
+		end
 		if session.state == "active" then
 			session.state = "leaving"
-			pending += 1
 			task.spawn(function()
 				persist(session, true)
 				session.state = "closed"
-				pending -= 1
 			end)
 		end
 	end
+
+	local function pendingCount(): number
+		local count = 0
+		for _, session in tracked do
+			if session.state ~= "closed" or session.inflight > 0 then
+				count += 1
+			end
+		end
+		return count
+	end
+
 	for _ = 1, config.closeWaitSteps do
-		if pending == 0 then
+		if pendingCount() == 0 then
 			break
 		end
 		config.wait(config.closeWaitStep)
 	end
+	local pending = pendingCount()
 	if pending > 0 then
 		warn(`DataService: {pending} save(s) did not finish before shutdown`)
 	end

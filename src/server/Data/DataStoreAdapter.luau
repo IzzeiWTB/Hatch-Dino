@@ -315,4 +315,8 @@ function DataStoreAdapter.Release(self: Adapter, key: string): SaveResult
 	end)
 end
 
+function DataStoreAdapter.NewMemoryStore(): any
+	return newMemoryStore()
+end
+
 return DataStoreAdapter
