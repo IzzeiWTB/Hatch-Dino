@@ -25,9 +25,13 @@ export type ScrollList = {
 	Clear: (self: ScrollList) -> (),
 }
 
+local VALID_PROPS =
+	{ "Grid", "CellSize", "CellPadding", "Size", "Position", "AnchorPoint", "LayoutOrder", "Name", "Parent" }
+
 local ScrollList = {}
 
 function ScrollList.new(props: Props): ScrollList
+	Create.checkProps("ScrollList", props, VALID_PROPS)
 	local padding = props.CellPadding or Spacing.Space.SM
 
 	local layout: Instance

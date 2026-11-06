@@ -32,9 +32,13 @@ export type Tabs = {
 
 local BAR_HEIGHT = Spacing.TouchMin
 
+local VALID_PROPS =
+	{ "Tabs", "Selected", "Size", "Position", "AnchorPoint", "LayoutOrder", "OnChanged", "Name", "Parent" }
+
 local Tabs = {}
 
 function Tabs.new(props: Props): Tabs
+	Create.checkProps("Tabs", props, VALID_PROPS)
 	local selected: string? = nil
 	local buttons: { [string]: TextButton } = {}
 	local contents: { [string]: Frame } = {}

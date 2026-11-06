@@ -46,9 +46,13 @@ local LOOKS: { [Variant]: Look } = {
 }
 local DISABLED: Look = { fill = Colors.Disabled, edge = Colors.DisabledDark, text = Colors.TextMuted }
 
+local VALID_PROPS =
+	{ "Text", "Variant", "Size", "Position", "AnchorPoint", "LayoutOrder", "TextSize", "Name", "OnClick", "Parent" }
+
 local Button = {}
 
 function Button.new(props: Props): Button
+	Create.checkProps("Button", props, VALID_PROPS)
 	local variant: Variant = props.Variant or "primary"
 	local look = LOOKS[variant]
 	local enabled = true
