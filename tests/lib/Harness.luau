@@ -311,7 +311,7 @@ local function newFakeInstance()
 		if not GuiInstance.classExists(className) then
 			error(`{className} is not a valid Roblox class`, 2)
 		end
-		if GuiInstance.isGuiClass(className) then
+		if GuiInstance.usesRealApi(className) then
 			return gui.new(className, parent)
 		end
 
