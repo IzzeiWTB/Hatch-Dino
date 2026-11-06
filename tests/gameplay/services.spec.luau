@@ -341,6 +341,42 @@ return function(T, Harness)
 		T.eq(server.DataService.Get(again).wallet.coins, 4242)
 	end)
 
+	T.test("data: mutar Get depois de salvar nao altera o que foi gravado ate o proximo save", function()
+		local backend, clock = newWorld()
+		local server = newServer(backend, clock, "A")
+		local player = server.join(1)
+		T.eq(server.DataService.SaveNow(player), true)
+		server.DataService.Get(player).wallet.coins = 999999
+		T.eq(stored(backend).data.wallet.coins, 150)
+		T.eq(server.DataService.SaveNow(player), true)
+		T.eq(stored(backend).data.wallet.coins, 999999)
+	end)
+
+	T.test("rede: duas requisicoes simultaneas do mesmo jogador rodam em fila com o DataStore cedendo", function()
+		local backend, clock = newWorld()
+		local server = newServer(backend, clock, "A")
+		local ActionRouter = server.sandbox.require("ServerScriptService/Server/Net/ActionRouter")
+		local Schema = server.sandbox.require("ReplicatedStorage/Shared/Modules/Schema")
+		local order = {}
+		ActionRouter.Register("CollectAll", Schema.object({}), function(player)
+			table.insert(order, "start")
+			server.DataService.SaveNow(player) -- cede varias vezes
+			table.insert(order, "end")
+			return true
+		end)
+		local player = server.join(1)
+		-- No Roblox cada evento remoto roda em sua propria thread; o falso chama direto, entao usamos spawn.
+		task.spawn(server.request, player, "CollectAll", "c-1", {})
+		task.spawn(server.request, player, "CollectAll", "c-2", {})
+		T.deepEq(order, { "start" }, "a segunda espera a primeira terminar")
+		settle(60)
+		T.deepEq(order, { "start", "end", "start", "end" })
+		local results = server.remote("ActionResult").fired
+		T.eq(#results, 2)
+		T.eq(results[1].args[1].requestId, "c-1")
+		T.eq(results[2].args[1].requestId, "c-2")
+	end)
+
 	T.test("rede: RequestSnapshot envia so o estado publico, com versao e serverNow", function()
 		local backend, clock = newWorld()
 		local server = newServer(backend, clock, "A")
