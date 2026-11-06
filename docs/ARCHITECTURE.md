@@ -142,7 +142,7 @@ export type PlayerData = {
 	wallet: { coins: number, gems: number, food: number },
 	dinos: { [string]: DinoRecord },
 	eggs: { [string]: EggRecord },
-	team: { string? },                 -- até 3 dinoIds
+	team: { string },                  -- lista de até 3 dinoIds, sem buracos
 	island: {
 		tier: number,
 		expansions: { [string]: boolean },
@@ -186,6 +186,7 @@ Salvamento (GDD §14):
 - Retry com backoff exponencial, em ordem por chave. Falha de escrita tem resultado desconhecido: a próxima leitura confirma o estado.
 - Salva em saída, em `BindToClose` e em pontos críticos (eclosão, compra de ninho, fim de batalha), respeitando o orçamento de requisições.
 - Migrações em `Data/Migrations`, sequenciais, com teste por versão.
+- `schemaVersion` maior que a versão conhecida pelo servidor: o perfil não é aberto nem gravado, e o jogador é removido com mensagem. Isso impede que um servidor antigo apague dados novos durante uma atualização.
 - No Studio sem acesso às APIs, o adaptador usa memória e avisa no Output. Fora do Studio isso nunca acontece.
 
 ## 6. Modelo de dados dos dinossauros
@@ -209,8 +210,10 @@ Vêm da espécie, nunca da cópia salva: nome, raridade, elemento, atributos-bas
 
 Invariantes verificadas no servidor e em teste:
 
+- `dinos[k].id == k` e `eggs[k].id == k`. Ids são gerados só no servidor, nunca reaproveitados.
 - `dino.nestId == n` se e somente se `island.nests[n].dinoId == dino.id`.
-- Nenhum `dinoId` repetido em `team`, e todo id de `team` existe em `dinos`.
+- `#team <= 3`, nenhum `dinoId` repetido em `team`, e todo id de `team` existe em `dinos`.
+- Volumes limitados por `Config/Economy`: `MaxDinos = 500`, `MaxStoredEggs = 50`. Acima disso, `INVENTORY_FULL`. Isso protege o limite de 4 MB por chave.
 - `1 <= level <= Config.Economy.MaxLevel`.
 - `wallet.*` nunca negativo, sempre inteiro.
 - Durante uma batalha, os dinossauros da equipe não mudam: a batalha trabalha sobre uma cópia somente leitura, e `SetTeam` e `FeedDino` são recusados com `IN_BATTLE`.
@@ -250,7 +253,11 @@ BattleEvent:   { battleId: string, seq: number, event: table }
 | `AdvanceTutorial` | `{ step }` | TutorialService |
 | `UpdateSettings` | `{ musicVolume?, sfxVolume?, fastHatch? }` | DataService |
 
-`ActionRouter` valida nesta ordem: tipo de `action`; `requestId` (string de até 36 caracteres, sem repetição recente); limite de frequência; schema do payload, recusando campo extra, NaN, infinito e fração onde se espera inteiro; dados do jogador carregados; execução em fila por jogador. O serviço valida posse e regra de negócio. Códigos em `Constants/ErrorCodes`, sem texto interno. Exceção em handler vira `INTERNAL_ERROR`, nunca a mensagem real.
+`ActionRouter` valida nesta ordem: tipo de `action`; `requestId` (`Schema.id()`, sem repetição entre os últimos 64 do jogador); limite de frequência; schema do payload, recusando campo extra, NaN, infinito e fração onde se espera inteiro; dados do jogador carregados; execução em fila por jogador. O serviço valida posse e regra de negócio. Códigos em `Constants/ErrorCodes`, que é a fonte da verdade: não crie outro nome para o mesmo caso. Sem texto interno. Exceção em handler vira `INTERNAL_ERROR`, nunca a mensagem real.
+
+Limites por jogador e por ação, em `Config/Economy.RateLimits`: padrão de 8 ações por segundo com rajada de 16; `BattleAction` 4 por segundo; `RequestSnapshot` 1 a cada 5 segundos. `qty` sempre inteiro de 1 a 99. Toda lista em schema declara tamanho máximo.
+
+`FeedDino.foodId` escolhe um tipo em `Config/Food`, que define quanto Food consome e quanto XP dá. O recurso continua único em `wallet.food`, e o MVP tem só o alimento `basic`, conforme GDD §8. `AdvanceTutorial` só aceita o passo atual.
 
 ```lua
 ActionRouter.Register(action, schema, handler)

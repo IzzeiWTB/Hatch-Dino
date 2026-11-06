@@ -23,6 +23,7 @@ Bootstrap.ActionCount = actionCount
 function Bootstrap.Collect(folder: Instance?): { Service }
 	local services: { Service } = {}
 	if folder == nil then
+		warn("Bootstrap: Services folder not found, no service will run")
 		return services
 	end
 	local children = folder:GetChildren()

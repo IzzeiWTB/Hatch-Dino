@@ -170,54 +170,90 @@ end
 
 -- Backend compartilhavel: passe o mesmo em dois sandboxes para simular dois servidores.
 function Harness.newDataStoreBackend()
-	return { stores = {}, failures = {}, writes = 0 }
+	return { stores = {}, failures = {}, failuresAfterWrite = {}, conflicts = {}, writes = 0 }
 end
 
-local function newDataStore(backend, name: string)
+local function newDataStore(backend, name: string, ordered: boolean)
 	backend.stores[name] = backend.stores[name] or {}
 	local records = backend.stores[name]
 	local store = {}
 
-	local function maybeFail(operation: string)
-		local remaining = backend.failures[operation] or 0
+	-- Como no Roblox, valores passam por JSON e toda operacao cede. Isso expoe mutacao sem
+	-- save, valor que nao serializa e corridas entre requisicoes.
+	local function encode(value): string
+		if ordered and (type(value) ~= "number" or value % 1 ~= 0) then
+			error("104: OrderedDataStore only accepts integer values")
+		end
+		return serde.encode("json", { value = value })
+	end
+
+	local function decode(encoded: string?)
+		if encoded == nil then
+			return nil
+		end
+		return serde.decode("json", encoded).value
+	end
+
+	local function consume(counters, operation: string): boolean
+		local remaining = counters[operation] or 0
 		if remaining > 0 then
-			backend.failures[operation] = remaining - 1
+			counters[operation] = remaining - 1
+			return true
+		end
+		return false
+	end
+
+	local function begin(operation: string)
+		task.wait()
+		if consume(backend.failures, operation) then
 			error(`503: DataStore {operation} failed`)
 		end
 	end
 
+	-- A documentacao avisa que uma chamada com erro pode ter sido aplicada no backend.
+	local function finishWrite(operation: string)
+		backend.writes += 1
+		if consume(backend.failuresAfterWrite, operation) then
+			error(`503: DataStore {operation} failed after being applied`)
+		end
+	end
+
 	function store:GetAsync(key: string)
-		maybeFail("GetAsync")
-		return records[key]
+		begin("GetAsync")
+		return decode(records[key])
 	end
 
 	function store:SetAsync(key: string, value)
-		maybeFail("SetAsync")
-		backend.writes += 1
-		records[key] = value
+		begin("SetAsync")
+		records[key] = encode(value)
+		finishWrite("SetAsync")
 	end
 
 	function store:UpdateAsync(key: string, transform)
-		maybeFail("UpdateAsync")
-		local nextValue = transform(records[key], nil)
-		if nextValue ~= nil then
-			backend.writes += 1
-			records[key] = nextValue
+		begin("UpdateAsync")
+		if consume(backend.conflicts, "UpdateAsync") then
+			transform(decode(records[key]), nil)
 		end
-		return records[key]
+		local nextValue = transform(decode(records[key]), nil)
+		if nextValue ~= nil then
+			records[key] = encode(nextValue)
+			finishWrite("UpdateAsync")
+		end
+		return decode(records[key])
 	end
 
 	function store:RemoveAsync(key: string)
-		maybeFail("RemoveAsync")
-		local previous = records[key]
+		begin("RemoveAsync")
+		local previous = decode(records[key])
 		records[key] = nil
 		return previous
 	end
 
 	function store:GetSortedAsync(ascending: boolean, pageSize: number)
+		begin("GetSortedAsync")
 		local ordered = {}
 		for key, value in records do
-			table.insert(ordered, { key = key, value = value })
+			table.insert(ordered, { key = key, value = decode(value) })
 		end
 		table.sort(ordered, function(a, b)
 			if ascending then
@@ -346,10 +382,10 @@ function Harness.new(options: { dataStoreBackend: any?, now: number?, studio: bo
 		},
 		DataStoreService = {
 			GetDataStore = function(_, name: string)
-				return newDataStore(sandbox.dataStoreBackend, name)
+				return newDataStore(sandbox.dataStoreBackend, name, false)
 			end,
 			GetOrderedDataStore = function(_, name: string)
-				return newDataStore(sandbox.dataStoreBackend, `ordered:{name}`)
+				return newDataStore(sandbox.dataStoreBackend, `ordered:{name}`, true)
 			end,
 		},
 	}
