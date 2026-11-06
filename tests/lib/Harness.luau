@@ -7,9 +7,20 @@ local roblox = require("@lune/roblox")
 local serde = require("@lune/serde")
 local task = require("@lune/task")
 
+local GuiInstance = require("./GuiInstance")
+
 local Harness = {}
 
 -- Sinal -------------------------------------------------------------------------------------------
+
+local handlerErrors: { string } = {}
+
+-- Devolve e limpa os erros acontecidos dentro de handlers.
+function Harness.takeHandlerErrors(): { string }
+	local errors = handlerErrors
+	handlerErrors = {}
+	return errors
+end
 
 local function newSignal()
 	local signal = { _handlers = {} }
@@ -27,9 +38,25 @@ local function newSignal()
 		return connection
 	end
 
+	function signal:Once(handler)
+		local connection
+		connection = self:Connect(function(...)
+			connection.Disconnect()
+			handler(...)
+		end)
+		return connection
+	end
+
+	-- Como no Roblox, cada handler roda na propria thread: quem dispara nao espera o handler ceder.
+	-- O erro nao volta para quem disparou, entao fica registrado para reprovar a execucao.
 	function signal:Fire(...)
 		for _, handler in table.clone(self._handlers) do
-			handler(...)
+			task.spawn(function(...)
+				local ok, err = xpcall(handler, debug.traceback, ...)
+				if not ok then
+					table.insert(handlerErrors, tostring(err))
+				end
+			end, ...)
 		end
 	end
 
@@ -278,8 +305,16 @@ end
 
 local function newFakeInstance()
 	local FakeInstance = {}
+	local gui = GuiInstance.newFactory(newSignal)
 
 	function FakeInstance.new(className: string, parent)
+		if not GuiInstance.classExists(className) then
+			error(`{className} is not a valid Roblox class`, 2)
+		end
+		if GuiInstance.isGuiClass(className) then
+			return gui.new(className, parent)
+		end
+
 		local instance = { ClassName = className, Name = className, Parent = parent, fired = {}, _children = {} }
 
 		if className == "RemoteEvent" then
@@ -318,7 +353,12 @@ end
 
 -- Sandbox -----------------------------------------------------------------------------------------
 
-function Harness.new(options: { dataStoreBackend: any?, now: number?, studio: boolean? }?)
+function Harness.new(options: {
+	dataStoreBackend: any?,
+	now: number?,
+	studio: boolean?,
+	dataStoreUnavailable: boolean?,
+}?)
 	local opts = options or {}
 	local sandbox = {
 		now = opts.now or 1800000000,
@@ -368,6 +408,16 @@ function Harness.new(options: { dataStoreBackend: any?, now: number?, studio: bo
 				return false
 			end,
 		},
+		TweenService = GuiInstance.newTweenService(newSignal),
+		UserInputService = {
+			TouchEnabled = false,
+			KeyboardEnabled = true,
+			MouseEnabled = true,
+			GamepadEnabled = false,
+			InputBegan = newSignal(),
+			InputEnded = newSignal(),
+			InputChanged = newSignal(),
+		},
 		HttpService = {
 			GenerateGUID = function()
 				counter += 1
@@ -382,6 +432,9 @@ function Harness.new(options: { dataStoreBackend: any?, now: number?, studio: bo
 		},
 		DataStoreService = {
 			GetDataStore = function(_, name: string)
+				if opts.dataStoreUnavailable then
+					error("You must publish this place to the web to access DataStore.")
+				end
 				return newDataStore(sandbox.dataStoreBackend, name, false)
 			end,
 			GetOrderedDataStore = function(_, name: string)
@@ -418,6 +471,20 @@ function Harness.new(options: { dataStoreBackend: any?, now: number?, studio: bo
 			Color3 = roblox.Color3,
 			UDim = roblox.UDim,
 			UDim2 = roblox.UDim2,
+			Vector2 = roblox.Vector2,
+			Rect = roblox.Rect,
+			Font = roblox.Font,
+			BrickColor = roblox.BrickColor,
+			ColorSequence = roblox.ColorSequence,
+			ColorSequenceKeypoint = roblox.ColorSequenceKeypoint,
+			NumberSequence = roblox.NumberSequence,
+			NumberSequenceKeypoint = roblox.NumberSequenceKeypoint,
+			NumberRange = roblox.NumberRange,
+			TweenInfo = {
+				new = function(...)
+					return table.freeze({ ... })
+				end,
+			},
 			Enum = roblox.Enum,
 			os = {
 				time = function()
@@ -470,6 +537,8 @@ function Harness.new(options: { dataStoreBackend: any?, now: number?, studio: bo
 	end
 
 	sandbox.game = dataModel
+	-- Mesmas globais que os modulos enxergam, para specs montarem instancias e valores.
+	sandbox.environment = environmentFor(nil)
 	sandbox.workspace = workspaceNode
 	sandbox.replicatedStorage = replicatedStorage
 	return sandbox

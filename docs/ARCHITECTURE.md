@@ -312,6 +312,19 @@ BattleResult = {
 
 `Config/Ranking` define os quatro quadros: `BattleRanking`, `RichestPlayers`, `DinoCollection`, `BattleChampions`. O nome de cada OrderedDataStore inclui `seasonId`, preparado para temporadas. Valores inteiros. Escrita periódica, leitura com cache de 5 minutos: o orçamento de `GetSortedAsync` por servidor é só `5 + numPlayers × 2` por minuto.
 
+### Etapa 3: primeira experiência jogável
+
+**Critério de pronto:** o jogador entra, recebe a própria ilha, incuba e choca um ovo com animação, vê o dinossauro no inventário, coloca no ninho, vê Coins acumulando, coleta, sai, volta e encontra tudo como deixou, com a tela de recompensa offline.
+
+- **Primeiro ovo:** perfil novo nasce com 1 Basic Egg em `eggs`, estado `stored`. O tutorial da Etapa 6 só orienta.
+- **Ilhas:** `IslandService` reserva um slot livre por jogador, gera `Workspace.Islands.Island_<slot>` por código, leva o personagem até lá e libera o slot na saída. O slot nunca é salvo. `Config/Island.MaxIslands` limita os slots e precisa cobrir `Players.MaxPlayers`.
+- **Ninhos no mundo:** cada ninho é um Model com `ProximityPrompt` e os atributos `NestId` e `OwnerUserId`. O prompt só abre o painel no cliente do dono. A ação continua sendo `AssignNest`, `UnassignNest` ou `CollectNest`, sempre validada contra os dados de quem enviou, então nenhum cliente alcança a ilha de outro.
+- **Modelos:** `src/shared/Visual/DinoModelFactory.build(speciesId) -> Model`, de `ui-ux`, sem API de cliente. O servidor coloca o modelo no ninho, e as telas reutilizam a mesma função em `ViewportFrame`.
+- **Sorteio:** `EggService` sorteia na eclosão, só no servidor, com `individual` entre 0 e `StatFormula.IndividualMax`. `ActionResult.data` de `HatchEgg` traz `{ dinoId, speciesId }`, usado na revelação. A eclosão chama `DataService.SaveNow`.
+- **Produção:** nada é somado por tick. O acúmulo de um ninho é `Production.rate × min(now - lastCollectedAt, teto)`, e o cliente exibe a mesma conta a partir de `serverNow`.
+- **Offline:** na carga, `ProductionService` calcula o período desde `meta.lastSeenAt`, credita por `Grant` com `grantId = offline:<lastSeenAt>` e avança `lastCollectedAt`. O cliente recebe `GameEvent { kind = "offlineReward", payload = { coins, seconds } }`. Relógio voltando para trás rende 0, nunca valor negativo.
+- **Handlers:** entre validar e alterar dados não pode haver `yield`. `SaveNow` vem depois da alteração. O save final da saída espera a ação em andamento do jogador.
+
 ## 8. Economia inicial (provisória)
 
 | Recurso | Fontes | Usos |
@@ -384,7 +397,8 @@ Etapa só fecha com testes verdes e roteiro no Studio executado pelo usuário qu
 - **Git:** cada implementador trabalha no próprio worktree em `.worktrees/<agente>` e branch `feat/<agente>/<tema>`. Só o líder integra em `master`. Nunca `git checkout` na pasta principal, pois ela é compartilhada.
 - **Portão de qualidade:** `./scripts/check.sh [filtro]`, no Git Bash. Roda StyLua, selene, checagem de tipos, testes e `rojo build`. Formate com `stylua src tests`. Ferramentas em `~/.aftman/bin`.
 - **Testes:** módulos puros seguem TDD, com specs em `tests/<área>/*.spec.luau`, no formato `return function(T, Harness) ... end`. `Harness.new()` monta a árvore real do Rojo e carrega módulos por caminho, como `sandbox.require("ServerScriptService/Server/Services/DataService")`. O harness oferece relógio controlado (`sandbox:advance`), DataStore falso com falhas injetáveis (`sandbox.dataStoreBackend.failures`) e backend compartilhável para simular dois servidores. Mudanças em `tests/lib` passam pelo líder.
-- **Limite do harness:** ele prova lógica, não o motor. Interface, física, replicação e DataStore real só são verificados no Studio.
+- **Interface nos testes:** instâncias de GUI criadas com `Instance.new` usam a API real do Roblox via `@lune/roblox`, o que recusa classe, propriedade, tipo e enum inválidos. Todo componente e toda tela precisam ser montados em um spec. Eventos disparam com `objeto.Activated:Fire()`. `TweenService` aplica o destino na hora. Evento ou serviço que faltar no harness: peça ao líder.
+- **Limite do harness:** ele prova lógica e uso correto da API, não o motor. Aparência, layout, física, replicação e DataStore real só são verificados no Studio.
 - **APIs Roblox:** confira na documentação atual antes de usar. Não invente API.
 - **Escopo do MVP:** sem roubo, cruzamento, trading, clãs ou batalha em tempo real. Nada de comentário "implementar depois" em função que faz parte do escopo.
 
