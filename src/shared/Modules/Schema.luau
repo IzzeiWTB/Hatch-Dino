@@ -104,9 +104,9 @@ function Schema.array(item: Validator, maxLength: number): Validator
 				return false, "list has a non-numeric key"
 			end
 			count += 1
-		end
-		if count > maxLength then
-			return false, "list too long"
+			if count > maxLength then
+				return false, "list too long"
+			end
 		end
 		for index = 1, count do
 			if value[index] == nil then

@@ -3,31 +3,34 @@
 
 export type Connection = { Disconnect: (self: Connection) -> () }
 
+type Entry = { handler: (...any) -> () }
+
 local Signal = {}
 Signal.__index = Signal
 
-export type Signal = typeof(setmetatable({} :: { _handlers: { (...any) -> () } }, Signal))
+export type Signal = typeof(setmetatable({} :: { _entries: { Entry } }, Signal))
 
 function Signal.new(): Signal
-	return setmetatable({ _handlers = {} }, Signal)
+	return setmetatable({ _entries = {} }, Signal)
 end
 
 function Signal.Connect(self: Signal, handler: (...any) -> ()): Connection
-	table.insert(self._handlers, handler)
+	local entry: Entry = { handler = handler }
+	table.insert(self._entries, entry)
 	local connection = {}
 	function connection.Disconnect(_: Connection)
-		local index = table.find(self._handlers, handler)
+		local index = table.find(self._entries, entry)
 		if index then
-			table.remove(self._handlers, index)
+			table.remove(self._entries, index)
 		end
 	end
 	return connection :: any
 end
 
 function Signal.Fire(self: Signal, ...: any)
-	for _, handler in table.clone(self._handlers) do
+	for _, entry in table.clone(self._entries) do
 		task.spawn(function(...: any)
-			local ok, err = pcall(handler :: (...any) -> any, ...)
+			local ok, err = pcall(entry.handler :: (...any) -> any, ...)
 			if not ok then
 				warn(`Signal handler failed: {err}`)
 			end
