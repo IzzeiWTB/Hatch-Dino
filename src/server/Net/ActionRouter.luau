@@ -12,7 +12,7 @@ local ErrorCodes = require(ReplicatedStorage.Shared.Constants.ErrorCodes)
 local RemoteNames = require(ReplicatedStorage.Shared.Constants.RemoteNames)
 local Schema = require(ReplicatedStorage.Shared.Modules.Schema)
 
-local Limits = require(script.Parent.Limits)
+local Limits = require(ReplicatedStorage.Shared.Config.Economy).RateLimits
 local RateLimiter = require(script.Parent.RateLimiter)
 
 export type Handler = (player: Player, payload: any) -> (boolean, string?, { [string]: any }?)
