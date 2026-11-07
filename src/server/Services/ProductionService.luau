@@ -1,7 +1,7 @@
 --!strict
 -- Producao de Coins dos ninhos: coleta e recompensa offline. Dono: gameplay.
 -- Nada e somado por tick: acumulo = Production.rate x min(agora - lastCollectedAt, teto).
--- A coleta credita por Grant e avanca lastCollectedAt na mesma passada, sem yield; repetir a coleta
+-- A coleta credita por EconomyService.Add (nao por Grant, para nao encher o historico) e avanca lastCollectedAt na mesma passada, sem yield; repetir a coleta
 -- encontra o acumulo zerado. O relogio do servidor e DataService.Now().
 -- Contrato: docs/ARCHITECTURE.md secao 7 (Etapa 3) e secao 8.
 
@@ -76,8 +76,9 @@ function ProductionService.Settle(player: Player, nestId: string): number
 	if amount < 1 then
 		return 0
 	end
-	local grantId = `collect:{nestId}:{nest.lastCollectedAt}:{now}`
-	if not EconomyService.Grant(player, grantId, { coins = amount }) then
+	-- Add (nao Grant): coleta e frequente e encheria o historico de grantIds. A protecao contra
+	-- pagamento duplo e avancar lastCollectedAt na mesma passada, sem yield.
+	if not EconomyService.Add(player, "coins", amount, `collect:{nestId}`) then
 		return 0
 	end
 	nest.lastCollectedAt = now
@@ -128,9 +129,7 @@ function ProductionService.CollectAll(player: Player): (boolean, string, { [stri
 	if total < 1 then
 		return false, ErrorCodes.NOTHING_TO_COLLECT, nil
 	end
-	-- Uma concessao so para tudo; o id inclui o horario e o primeiro ninho pago.
-	local grantId = `collectall:{now}:{due[1]}:{data.island.nests[due[1]].lastCollectedAt}`
-	if not EconomyService.Grant(player, grantId, { coins = total }) then
+	if not EconomyService.Add(player, "coins", total, "collect:all") then
 		return false, ErrorCodes.NOTHING_TO_COLLECT, nil
 	end
 	for _, nestId in due do
@@ -140,27 +139,25 @@ function ProductionService.CollectAll(player: Player): (boolean, string, { [stri
 	return true, ErrorCodes.OK, { coins = total }
 end
 
--- Recompensa pelo tempo fora. `lastSeenAt` e o meta.lastSeenAt lido na carga. Devolve a recompensa
--- (coins, seconds) ou nil. Relogio para tras rende 0 e nunca deixa lastCollectedAt no futuro.
+-- Recompensa da volta. `lastSeenAt` e o meta.lastSeenAt lido na carga. Por ninho com dinossauro paga
+-- (1) o que estava acumulado ate a saida, a 100% e com o teto normal, e (2) o periodo fora, a 50% e com
+-- teto de horas. Tudo em um Grant `offline:<lastSeenAt>` e a contagem recomeca agora. Devolve
+-- { coins, seconds } ou nil. Relogio para tras: o periodo fora rende 0, o acumulado ate a saida
+-- continua valendo e lastCollectedAt nunca fica no futuro.
 function ProductionService.ApplyOffline(player: Player, lastSeenAt: number): { coins: number, seconds: number }?
 	local data = DataService.Get(player)
 	if data == nil then
 		return nil
 	end
 	local now = DataService.Now()
-	if now <= lastSeenAt then
-		for _, nest in data.island.nests do
-			nest.lastCollectedAt = math.min(nest.lastCollectedAt, now)
-		end
-		return nil
-	end
 
 	local total = 0
 	for _, nest in data.island.nests do
 		if nest.unlocked and nest.dinoId ~= nil then
-			total += Production.offline(rateOf(data, nest), lastSeenAt, now)
+			local rate = rateOf(data, nest)
+			total += Production.pending(rate, nest.lastCollectedAt, lastSeenAt)
+			total += Production.offline(rate, lastSeenAt, now)
 		end
-		-- O periodo fora ja foi contado: a contagem online recomeca agora.
 		if nest.dinoId ~= nil or nest.lastCollectedAt > now then
 			nest.lastCollectedAt = now
 		end

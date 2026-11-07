@@ -2,7 +2,7 @@
 -- Loja: ovos e Food por Coins (Config/Shop). Dono: gameplay.
 --   * Valida tudo (item, espaco, saldo) antes de mexer; depois debita uma vez e entrega, sem yield.
 --   * Gems nao compram nada aqui (docs/ARCHITECTURE.md, regra 9).
---   * SaveNow depois da compra.
+--   * RequestSave depois da compra (nao cede).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -56,7 +56,7 @@ function ShopService.BuyItem(player: Player, itemId: string, qty: number): (bool
 		EconomyService.Add(player, "food", qty, `shop:{itemId}`)
 	end
 
-	DataService.SaveNow(player)
+	DataService.RequestSave(player)
 	return true, ErrorCodes.OK, result
 end
 

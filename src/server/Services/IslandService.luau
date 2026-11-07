@@ -12,7 +12,6 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Actions = require(ReplicatedStorage.Shared.Constants.Actions)
 local ErrorCodes = require(ReplicatedStorage.Shared.Constants.ErrorCodes)
 local Island = require(ReplicatedStorage.Shared.Config.Island)
-local Species = require(ReplicatedStorage.Shared.Config.Species)
 local Strings = require(ReplicatedStorage.Shared.Config.Strings)
 local RemoteNames = require(ReplicatedStorage.Shared.Constants.RemoteNames)
 local Schema = require(ReplicatedStorage.Shared.Modules.Schema)
@@ -58,7 +57,7 @@ local function getFolder(): Instance
 	return islandsFolder :: Instance
 end
 
--- Troca a funcao que monta o modelo do dinossauro (DinoModelFactory.build ou um falso em teste).
+-- Troca a funcao que monta o modelo do dinossauro (so para teste; o padrao e DinoModelFactory.build).
 function IslandService.SetModelBuilder(builder: NestView.ModelBuilder?)
 	modelBuilder = builder
 end
@@ -69,11 +68,10 @@ function IslandService.SetNestTexts(options: NestView.Options?)
 end
 
 local function buildDino(speciesId: string): Model
-	if modelBuilder ~= nil then
-		return modelBuilder(speciesId)
+	if modelBuilder == nil then
+		modelBuilder = (require :: any)(ReplicatedStorage.Shared.Visual.DinoModelFactory).build
 	end
-	local species = Species.ById[speciesId]
-	return NestView.placeholderModel(speciesId, if species then species.element else nil)
+	return (modelBuilder :: NestView.ModelBuilder)(speciesId)
 end
 
 local function refreshNest(player: Player, nestId: string)
@@ -285,7 +283,7 @@ function IslandService.UnlockNest(player: Player, nestId: string): (boolean, str
 	nest.lastCollectedAt = DataService.Now()
 	DataService.MarkDirty(player, "island")
 	refreshNest(player, nestId)
-	DataService.SaveNow(player)
+	DataService.RequestSave(player)
 	return true, ErrorCodes.OK
 end
 
@@ -306,14 +304,6 @@ function IslandService.Init()
 		local ok, code = IslandService.UnlockNest(player, payload.nestId)
 		return ok, code
 	end)
-
-	-- DinoModelFactory (ui-ux) entra sozinho quando existir em Shared/Visual.
-	local visual = ReplicatedStorage.Shared:FindFirstChild("Visual")
-	local factory = if visual ~= nil then visual:FindFirstChild("DinoModelFactory") else nil
-	if factory ~= nil and modelBuilder == nil then
-		local loaded = (require :: any)(factory)
-		modelBuilder = loaded.build
-	end
 
 	-- Textos do prompt do ninho: Strings.World.NestAction / NestObject, quando ui-ux os definir.
 	local world = (Strings :: any).World

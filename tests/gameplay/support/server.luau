@@ -16,7 +16,7 @@ function Support.new(Harness, options)
 	options = options or {}
 	local sandbox = Harness.new({ dataStoreBackend = options.backend })
 	rawset(sandbox.game, "JobId", options.jobId or "A")
-	local ctx = { sandbox = sandbox, nextRequest = 0, svc = {} }
+	local ctx = { sandbox = sandbox, nextRequest = 0, svc = {}, delayed = {} }
 	local g = sandbox.environment
 
 	ctx.Bootstrap = sandbox.require("ServerScriptService/Server/Bootstrap")
@@ -40,9 +40,9 @@ function Support.new(Harness, options)
 			sandbox.now += seconds
 			task.wait()
 		end,
-		delay = function(_, callback)
-			-- Patches agrupados nao disparam sozinhos: o teste chama FlushPatches.
-			ctx.lastDelayed = callback
+		delay = function(seconds, callback)
+			-- Nada agendado dispara sozinho (patches, RequestSave): o teste chama runDelayed.
+			table.insert(ctx.delayed, { seconds = seconds, callback = callback })
 		end,
 		autosaveTick = 1e9,
 		lockedRetries = 2,
@@ -122,6 +122,16 @@ function Support.new(Harness, options)
 
 	function ctx.leave(player)
 		ctx.leaveNoWait(player)
+		Support.settle()
+	end
+
+	-- Executa (e esquece) tudo que foi agendado com DataService delay.
+	function ctx.runDelayed()
+		local pending = ctx.delayed
+		ctx.delayed = {}
+		for _, entry in pending do
+			task.spawn(entry.callback)
+		end
 		Support.settle()
 	end
 

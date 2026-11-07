@@ -6,7 +6,7 @@
 --
 -- O credito de XP em Grant vai por DinoService.AddXp: este servico nunca escreve em `dinos`.
 -- Grant nao salva sozinho: grantId e saldo entram juntos no mesmo registro, entao uma queda antes
--- do proximo save perde as duas coisas, nunca so uma. Use DataService.SaveNow em pontos criticos.
+-- do proximo save perde as duas coisas, nunca so uma. Use DataService.RequestSave em pontos criticos.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 

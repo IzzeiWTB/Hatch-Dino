@@ -24,6 +24,9 @@ local Economy = {
 	OfflineRate = 0.5,
 	OfflineCapSeconds = 8 * 3600,
 
+	-- Intervalo minimo entre escritas pedidas por DataService.RequestSave, por jogador (segundos).
+	SaveRequestInterval = 15,
+
 	-- Quantos grantIds recentes ficam salvos para impedir credito duplo.
 	GrantHistoryLimit = 256,
 	GrantIdMaxLength = 100,

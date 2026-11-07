@@ -147,26 +147,4 @@ function NestView.setPromptText(model: Model, actionText: string, objectText: st
 	end
 end
 
--- Modelo simples usado enquanto DinoModelFactory nao existe: uma esfera colorida por elemento.
-local ELEMENT_COLORS: { [string]: Color3 } = {
-	Fire = Color3.fromRGB(230, 90, 50),
-	Water = Color3.fromRGB(70, 150, 230),
-	Nature = Color3.fromRGB(90, 190, 90),
-	Earth = Color3.fromRGB(160, 120, 80),
-}
-
-function NestView.placeholderModel(speciesId: string, element: string?): Model
-	local model = Instance.new("Model")
-	model.Name = speciesId
-	local body = Instance.new("Part")
-	body.Name = "Body"
-	body.Shape = Enum.PartType.Ball
-	body.Size = Vector3.new(3.5, 3.5, 3.5)
-	body.Anchored = true
-	body.Color = ELEMENT_COLORS[element or ""] or Color3.fromRGB(200, 200, 200)
-	body.Parent = model
-	model.PrimaryPart = body
-	return model
-end
-
 return NestView

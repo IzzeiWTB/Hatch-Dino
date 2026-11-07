@@ -3,7 +3,7 @@
 -- Dono: gameplay. Contrato: docs/ARCHITECTURE.md secoes 6, 7 (Etapa 3) e GDD secao 4.
 --   * O sorteio acontece so aqui, no servidor, em `Roll`, que recebe o gerador (teste deterministico).
 --   * Entre validar e alterar nao ha yield. O ovo some na mesma passada que o dinossauro nasce, entao
---     nenhuma segunda requisicao consegue chocar o mesmo ovo. SaveNow vem depois da alteracao.
+--     nenhuma segunda requisicao consegue chocar o mesmo ovo. RequestSave vem depois da alteracao.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -130,7 +130,7 @@ function EggService.StartIncubation(player: Player, eggId: string, slot: number)
 	return true, ErrorCodes.OK
 end
 
--- Choca o ovo. Devolve (ok, codigo, { dinoId, speciesId }). Cede no fim, em SaveNow.
+-- Choca o ovo. Devolve (ok, codigo, { dinoId, speciesId }). Nao cede.
 function EggService.Hatch(player: Player, eggId: string): (boolean, string, { [string]: any }?)
 	local data = DataService.Get(player)
 	if data == nil then
@@ -157,8 +157,8 @@ function EggService.Hatch(player: Player, eggId: string): (boolean, string, { [s
 	DataService.MarkDirty(player, "eggs")
 	DataService.MarkDirty(player, "stats")
 
-	-- Ponto critico: grava agora. O resultado ja esta decidido; falha de save e tratada pelo DataService.
-	DataService.SaveNow(player)
+	-- Ponto critico: pede o save (agrupado, sem ceder). A resposta nao espera o DataStore.
+	DataService.RequestSave(player)
 	return true, ErrorCodes.OK, { dinoId = dino.id, speciesId = speciesId }
 end
 

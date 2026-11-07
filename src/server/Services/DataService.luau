@@ -18,6 +18,7 @@ local ErrorCodes = require(ReplicatedStorage.Shared.Constants.ErrorCodes)
 local RemoteNames = require(ReplicatedStorage.Shared.Constants.RemoteNames)
 local Strings = require(ReplicatedStorage.Shared.Config.Strings)
 local Guid = require(ReplicatedStorage.Shared.Modules.Guid)
+local Economy = require(ReplicatedStorage.Shared.Config.Economy)
 local Schema = require(ReplicatedStorage.Shared.Modules.Schema)
 local Signal = require(ReplicatedStorage.Shared.Modules.Signal)
 local Types = require(ReplicatedStorage.Shared.Types)
@@ -38,6 +39,10 @@ type Session = {
 	patchScheduled: boolean,
 	nextSaveAt: number,
 	saving: boolean,
+	-- RequestSave: quando foi a ultima escrita pedida e se ha pedido esperando o fim do intervalo.
+	lastRequestedSaveAt: number?,
+	saveRequested: boolean,
+	saveScheduled: boolean,
 	-- Quantos saves desta sessao estao em andamento (saida, autosave, SaveNow).
 	inflight: number,
 	lockLost: boolean,
@@ -257,6 +262,40 @@ function DataService.SaveNow(player: Player): boolean
 	return persist(session, false)
 end
 
+-- Pede um save sem ceder e sem estourar o orcamento do DataStore: no maximo uma escrita por jogador a
+-- cada Economy.SaveRequestInterval. Pedidos dentro do intervalo viram um so, gravado ao fim dele.
+-- Nada roda depois da saida: o save final (e o BindToClose) cuidam do resto.
+local function runRequestedSave(session: Session)
+	session.saveScheduled = false
+	if session.state ~= "active" or not session.saveRequested then
+		return
+	end
+	session.saveRequested = false
+	session.lastRequestedSaveAt = config.now()
+	task.spawn(persist, session, false)
+end
+
+function DataService.RequestSave(player: Player)
+	local session = sessions[player]
+	if session == nil or session.state ~= "active" then
+		return
+	end
+	session.saveRequested = true
+	if session.saveScheduled then
+		return
+	end
+	local last = session.lastRequestedSaveAt
+	local wait = if last == nil then 0 else Economy.SaveRequestInterval - (config.now() - last)
+	if wait <= 0 then
+		runRequestedSave(session)
+		return
+	end
+	session.saveScheduled = true
+	config.delay(wait, function()
+		runRequestedSave(session)
+	end)
+end
+
 -- Carga -----------------------------------------------------------------------------------------------
 
 local function refuse(session: Session, message: string, reason: string)
@@ -278,6 +317,9 @@ local function loadPlayer(player: Player)
 		patchScheduled = false,
 		nextSaveAt = 0,
 		saving = false,
+		lastRequestedSaveAt = nil,
+		saveRequested = false,
+		saveScheduled = false,
 		inflight = 0,
 		lockLost = false,
 	}
