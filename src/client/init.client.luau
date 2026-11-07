@@ -16,7 +16,7 @@ local Store = require(script.Core.Store)
 local NavigationController = require(script.Controllers.NavigationController)
 local Create = require(script.UI.Components.Create)
 local Toast = require(script.UI.Components.Toast)
-local Hud = require(script.UI.Screens.Hud)
+local Mount = require(script.UI.Mount)
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
@@ -70,20 +70,14 @@ net.Completed:Connect(function(action: string, result: Net.Result)
 	end
 end)
 
-Hud.new({
-	Parent = root,
+Mount.start({
+	Root = root,
 	Store = store,
+	Net = net,
 	Navigation = navigation,
 	Toast = toast,
 	GetServerTime = function()
 		return workspace:GetServerTimeNow()
 	end,
+	GameEvent = remote(RemoteNames.GameEvent),
 })
-
--- Pede o estado inicial e insiste ate chegar (o servidor so envia depois do sinal de pronto).
-task.spawn(function()
-	while not store:IsReady() do
-		store:RequestSnapshot()
-		task.wait(6)
-	end
-end)

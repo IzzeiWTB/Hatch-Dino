@@ -9,6 +9,7 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local Economy = require(ReplicatedStorage.Shared.Config.Economy)
 local Signal = require(ReplicatedStorage.Shared.Modules.Signal)
 local Types = require(ReplicatedStorage.Shared.Types)
 
@@ -22,11 +23,19 @@ export type Config = {
 
 export type ApplyResult = "applied" | "stale" | "gap" | "desynced" | "waiting" | "invalid"
 
--- O servidor aceita 1 RequestSnapshot a cada 5 s; 6 s deixa folga.
-local DEFAULT_COOLDOWN = 6
+-- Intervalo entre pedidos de snapshot: o que o servidor aceita (Economy.RateLimits) mais 1 s de folga.
+local SNAPSHOT_MARGIN = 1
+
+local function snapshotInterval(): number
+	local rule = Economy.RateLimits.Rules.RequestSnapshot
+	return math.ceil(1 / rule.perSecond) + SNAPSHOT_MARGIN
+end
 
 local Store = {}
 Store.__index = Store
+
+-- Segundos entre pedidos de snapshot; usado tambem por quem insiste ate o primeiro snapshot chegar.
+Store.snapshotInterval = snapshotInterval
 
 export type Store = typeof(setmetatable(
 	{} :: {
@@ -52,7 +61,7 @@ function Store.new(config: Config): Store
 		_lastRequestAt = nil,
 		_requestSnapshot = config.requestSnapshot,
 		_clock = config.clock or os.clock,
-		_cooldown = config.resyncCooldown or DEFAULT_COOLDOWN,
+		_cooldown = config.resyncCooldown or snapshotInterval(),
 		_keySignals = {},
 		Changed = Signal.new(),
 		Ready = Signal.new(),

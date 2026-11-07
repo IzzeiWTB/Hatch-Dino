@@ -85,6 +85,7 @@ Strings.Screens = {
 	Rankings = "Rankings",
 	Shop = "Shop",
 	Settings = "Settings",
+	NestPanel = "Nest",
 } :: { [string]: string }
 
 Strings.Hud = {
@@ -103,14 +104,144 @@ Strings.Common = {
 	Retry = "Retry",
 	Confirm = "Confirm",
 	Cancel = "Cancel",
+	Price = "%s Coins",
+	Level = "Lv %d",
+	PerSecond = "%s Coins/s",
 }
 
 -- Mensagens de Player:Kick quando os dados nao puderem ser carregados ou protegidos.
 Strings.Kick = {
 	Locked = "Your data is open in another session. Please wait a moment and rejoin.",
 	LoadFailed = "We couldn't load your data. Please rejoin in a moment.",
-	Refused = "Your data was created by a newer version of the game. Please try again later.",
+	Refused = "We couldn't open your save safely. Nothing was changed. Please try again later.",
 	LostLock = "Your session was closed to protect your data. Please rejoin.",
+} :: { [string]: string }
+
+Strings.Elements = {
+	Fire = "Fire",
+	Water = "Water",
+	Nature = "Nature",
+	Earth = "Earth",
+	None = "Unknown",
+} :: { [string]: string }
+
+-- Nomes dos ovos e do alimento. A chave e o id de Config/Eggs e Config/Food.
+Strings.EggNames = {
+	basic_egg = "Basic Egg",
+	forest_egg = "Forest Egg",
+	volcano_egg = "Volcano Egg",
+} :: { [string]: string }
+
+Strings.FoodNames = {
+	basic = "Basic Food",
+} :: { [string]: string }
+
+Strings.Hatch = {
+	TabIncubator = "Incubator",
+	TabBuy = "Buy Eggs",
+	Slot = "Slot %d",
+	SlotEmpty = "Empty slot. Pick an egg below to incubate it.",
+	Ready = "Ready to hatch!",
+	HatchesIn = "Hatches in %s",
+	HatchButton = "Hatch!",
+	Incubate = "Incubate",
+	Chances = "Chances",
+	ChancesTitle = "%s chances",
+	Buy = "Buy",
+	StoredTitle = "Your eggs",
+	NoStored = "No eggs in storage. Buy one in the Buy Eggs tab!",
+	IncubationTime = "Incubation: %s",
+	NoSlot = "All incubator slots are busy.",
+	Loading = "Loading your eggs...",
+	Skip = "Skip",
+	FastOn = "Fast: On",
+	FastOff = "Fast: Off",
+	Tap = "Tap to open!",
+	Revealed = "You hatched a %s!",
+	Continue = "Awesome!",
+	ViewDino = "View dino",
+	Failed = "The egg wouldn't open. Please try again.",
+} :: { [string]: string }
+
+Strings.Inventory = {
+	FilterRarity = "Rarity",
+	FilterElement = "Element",
+	All = "All",
+	SortLevelDesc = "Level: high to low",
+	SortLevelAsc = "Level: low to high",
+	Count = "%d dinos",
+	CountFiltered = "%d of %d dinos",
+	Empty = "You don't have any dinos yet. Hatch an egg to meet your first one!",
+	EmptyFilter = "No dinos match these filters.",
+	GoHatch = "Go to Hatch",
+	ClearFilters = "Clear filters",
+	InNest = "In a nest",
+	Details = "Details",
+	Selected = "Selected: %s",
+	ShowMore = "Show more",
+	Loading = "Loading your dinos...",
+} :: { [string]: string }
+
+Strings.DinoDetails = {
+	Level = "Level %d",
+	Xp = "XP %s / %s",
+	MaxLevel = "Max level",
+	Production = "Production",
+	StatHp = "HP",
+	StatAttack = "Attack",
+	StatDefense = "Defense",
+	StatSpeed = "Speed",
+	Stats = "Stats",
+	NestStatus = "In %s",
+	NoNest = "Not in a nest",
+	PlaceInNest = "Place in nest",
+	RemoveFromNest = "Remove from nest",
+	ChooseNest = "Choose a nest",
+	NoFreeNest = "No free nests. Remove a dino from a nest or unlock a new one.",
+	NotFound = "This dino isn't here anymore.",
+	Back = "Back",
+} :: { [string]: string }
+
+Strings.Nest = {
+	Title = "Nest %d",
+	Empty = "This nest is empty. Pick a dino to place here.",
+	NoDinos = "You have no free dinos. Hatch an egg first!",
+	Producing = "%s Coins/s",
+	Stored = "Stored",
+	Full = "Full",
+	Collect = "Collect",
+	Remove = "Remove",
+	Place = "Place",
+	Locked = "This nest is locked.",
+	Unlock = "Unlock for %s Coins",
+	ChooseDino = "Choose a dino",
+	Loading = "Loading your nest...",
+	NotFound = "That nest isn't available.",
+} :: { [string]: string }
+
+Strings.Shop = {
+	TabEggs = "Eggs",
+	TabFood = "Food",
+	Buy = "Buy",
+	BuyMany = "Buy x%d",
+	FoodBlurb = "Feed your dinos to level them up. Each gives %d XP.",
+	EggBlurb = "Hatches in %s.",
+	Chances = "Chances",
+	Loading = "Loading the shop...",
+	Bought = "Purchased!",
+} :: { [string]: string }
+
+Strings.OfflineReward = {
+	Title = "Welcome back!",
+	Away = "You were away for %s",
+	Earned = "Your dinos earned",
+	Collect = "Collect",
+}
+
+-- Texto dos objetos do mundo (ProximityPrompt dos ninhos), lido pelo IslandService.
+Strings.World = {
+	NestAction = "Open nest",
+	NestObject = "Nest",
 } :: { [string]: string }
 
 -- Texto para um codigo de ActionResult; cobre codigos do servidor e do cliente.

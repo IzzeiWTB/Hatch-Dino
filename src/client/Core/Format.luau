@@ -75,6 +75,33 @@ function Format.clock(seconds: number): string
 	return string.format("%02d:%02d", total // 60, total % 60)
 end
 
+-- Coins por segundo: inteiro sem casas ("4"), senao uma casa decimal ("1.2"). Trunca, nunca arredonda para cima.
+function Format.rate(value: number): string
+	if value ~= value or value <= 0 then
+		return "0"
+	end
+	if value >= 1000 then
+		return Format.number(math.floor(value))
+	end
+	local tenths = math.floor(value * 10 + 1e-9)
+	if tenths % 10 == 0 then
+		return Format.number(tenths // 10)
+	end
+	return string.format("%d.%d", tenths // 10, tenths % 10)
+end
+
+-- Chance em pontos-base (1/100 de 1%) como porcentagem: 2000 -> "20%", 450 -> "4.5%", 25 -> "0.25%".
+function Format.chance(basisPoints: number): string
+	local whole = basisPoints // 100
+	local rest = basisPoints % 100
+	if rest == 0 then
+		return `{whole}%`
+	elseif rest % 10 == 0 then
+		return string.format("%d.%d%%", whole, rest // 10)
+	end
+	return string.format("%d.%02d%%", whole, rest)
+end
+
 -- Segundos que faltam ate um timestamp do servidor. Nunca negativo.
 function Format.remaining(target: number, now: number): number
 	return math.max(0, target - now)
