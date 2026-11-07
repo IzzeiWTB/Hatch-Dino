@@ -113,7 +113,7 @@ Strings.Common = {
 Strings.Kick = {
 	Locked = "Your data is open in another session. Please wait a moment and rejoin.",
 	LoadFailed = "We couldn't load your data. Please rejoin in a moment.",
-	Refused = "Your data was created by a newer version of the game. Please try again later.",
+	Refused = "We couldn't open your save safely. Nothing was changed. Please try again later.",
 	LostLock = "Your session was closed to protect your data. Please rejoin.",
 } :: { [string]: string }
 
@@ -237,6 +237,12 @@ Strings.OfflineReward = {
 	Earned = "Your dinos earned",
 	Collect = "Collect",
 }
+
+-- Texto dos objetos do mundo (ProximityPrompt dos ninhos), lido pelo IslandService.
+Strings.World = {
+	NestAction = "Open nest",
+	NestObject = "Nest",
+} :: { [string]: string }
 
 -- Texto para um codigo de ActionResult; cobre codigos do servidor e do cliente.
 function Strings.errorText(code: string): string

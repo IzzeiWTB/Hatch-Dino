@@ -60,6 +60,7 @@ return function(T, Harness)
 			T.ok(Strings.Elements[element], `sem nome para o elemento {element}`)
 		end
 		T.ok(Strings.Elements.None)
+		T.ok(Strings.World.NestAction and Strings.World.NestObject)
 	end)
 
 	T.test("strings: mensagens de expulsao do servidor", function()
