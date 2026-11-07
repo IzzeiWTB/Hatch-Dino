@@ -51,6 +51,8 @@ DataService.Name = "DataService"
 DataService.PlayerLoaded = Signal.new()
 -- Disparado quando o jogador comecou a sair, antes do salvamento final.
 DataService.PlayerLeaving = Signal.new()
+-- Disparado depois de cada StateSnapshot enviado ao cliente (o cliente ja esta pronto para eventos).
+DataService.SnapshotSent = Signal.new()
 
 local DATASTORE_NAME = "PlayerData_v1"
 
@@ -62,6 +64,8 @@ local config = {
 	patchInterval = 0.2,
 	closeWaitSteps = 250,
 	closeWaitStep = 0.1,
+	-- Quanto o save final espera a acao em andamento do jogador (segundos).
+	idleWaitTimeout = 30,
 	-- Injetaveis para teste.
 	wait = task.wait,
 	delay = task.delay,
@@ -162,6 +166,11 @@ local function sendPatch(session: Session)
 	end
 end
 
+-- Horario do servidor em segundos (injetavel em teste). Todo servico usa este relogio.
+function DataService.Now(): number
+	return config.now()
+end
+
 -- Marca uma chave de PlayerData como alterada. Chaves publicas viram um StatePatch agrupado.
 function DataService.MarkDirty(player: Player, key: string)
 	local session = sessions[player]
@@ -201,6 +210,7 @@ local function sendSnapshot(session: Session)
 			state = PlayerData.toPublic(session.data),
 		})
 	end
+	DataService.SnapshotSent:Fire(session.player)
 end
 
 local function kick(player: Player, message: string)
@@ -351,6 +361,10 @@ local function removePlayer(player: Player)
 	end
 	session.state = "leaving"
 	DataService.PlayerLeaving:Fire(player, session.data)
+	-- Uma acao que cedeu (ex.: SaveNow dentro do handler) ainda segura `data`; o save final espera.
+	if not ActionRouter.WaitIdle(player, config.idleWaitTimeout) then
+		warn(`DataService: action still running for {session.key}, saving anyway`)
+	end
 	persist(session, true)
 	session.state = "closed"
 	sessions[player] = nil
@@ -385,6 +399,7 @@ function DataService.SaveAllAndRelease()
 		if session.state == "active" then
 			session.state = "leaving"
 			task.spawn(function()
+				ActionRouter.WaitIdle(session.player, config.idleWaitTimeout)
 				persist(session, true)
 				session.state = "closed"
 			end)
