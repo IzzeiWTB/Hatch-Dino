@@ -30,11 +30,19 @@ function Bootstrap.Collect(folder: Instance?): { Service }
 	table.sort(children, function(a, b)
 		return a.Name < b.Name
 	end)
+	local seen: { [string]: boolean } = {}
 	for _, child in children do
 		if child:IsA("ModuleScript") then
-			local service = (require :: any)(child)
-			service.Name = service.Name or child.Name
-			table.insert(services, service)
+			if seen[child.Name] then
+				-- Visto no Studio com edicao ao vivo: o Rojo deixou uma copia a mais do modulo.
+				warn(`Bootstrap: duplicate service "{child.Name}" ignored. Reconnect Rojo to clean it up.`)
+			else
+				seen[child.Name] = true
+				-- A mesma instancia que os outros servicos resolvem com script.Parent.X.
+				local service = (require :: any)(folder:FindFirstChild(child.Name))
+				service.Name = service.Name or child.Name
+				table.insert(services, service)
+			end
 		end
 	end
 	return services
