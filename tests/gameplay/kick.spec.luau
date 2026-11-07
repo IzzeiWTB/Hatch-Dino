@@ -49,4 +49,39 @@ return function(T, Harness)
 		serverA.DataService.SaveNow(onA)
 		T.eq(onA.kicked, strings(serverA).Kick.LostLock)
 	end)
+
+	local REAL_ERROR = "403: Cannot write to DataStore from studio if API access is not enabled."
+
+	local function breakStore(ctx)
+		local service = ctx.sandbox.fakes.DataStoreService
+		service.GetDataStore = function()
+			return {
+				UpdateAsync = function()
+					error(REAL_ERROR, 0)
+				end,
+			}
+		end
+	end
+
+	T.test("studio: erro 403 de API desligada carrega em memoria e nao expulsa", function()
+		local ctx = Support.new(Harness, { studio = true })
+		breakStore(ctx)
+		local player = ctx.join(1)
+		T.eq(player.kicked, nil)
+		T.ok(ctx.data(player) ~= nil)
+		ctx.data(player).wallet.coins = 321
+		ctx.leave(player)
+		local again = ctx.join(1)
+		T.eq(again.kicked, nil)
+		T.eq(ctx.data(again).wallet.coins, 321, "a memoria guardou durante o servidor")
+	end)
+
+	T.test("studio: o mesmo erro fora do Studio expulsa com LoadFailed e nao grava", function()
+		local backend = Harness.newDataStoreBackend()
+		local ctx = Support.new(Harness, { studio = false, backend = backend })
+		breakStore(ctx)
+		local player = ctx.join(1)
+		T.eq(player.kicked, strings(ctx).Kick.LoadFailed)
+		T.eq(backend.writes, 0)
+	end)
 end

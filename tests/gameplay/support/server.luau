@@ -14,7 +14,7 @@ end
 -- options: backend, jobId, overrides (para DataService.Configure), limited (liga o limite de frequencia).
 function Support.new(Harness, options)
 	options = options or {}
-	local sandbox = Harness.new({ dataStoreBackend = options.backend })
+	local sandbox = Harness.new({ dataStoreBackend = options.backend, studio = options.studio })
 	rawset(sandbox.game, "JobId", options.jobId or "A")
 	local ctx = { sandbox = sandbox, nextRequest = 0, svc = {}, delayed = {} }
 	local g = sandbox.environment
