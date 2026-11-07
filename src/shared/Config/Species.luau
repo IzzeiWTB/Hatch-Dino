@@ -1,6 +1,6 @@
 --!strict
 -- Especies. Nomes e valores provisorios, todos originais. Dono: battle-system.
--- gameplay referencia apenas speciesId; producao e ovos ficam em tabelas proprias de gameplay.
+-- gameplay referencia speciesId; a relacao entre ovo e especie (chances) fica em Config/Eggs, de gameplay.
 -- baseProduction: Coins por segundo, por raridade (docs/ARCHITECTURE.md secao 8).
 
 local Types = require(script.Parent.Parent.Types)

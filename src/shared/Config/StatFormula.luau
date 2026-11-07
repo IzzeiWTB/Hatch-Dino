@@ -4,8 +4,6 @@
 export type Mutation = { hp: number, attack: number, defense: number, speed: number }
 
 local config = {
-	-- Mesmo valor de Config/Economy.MaxLevel (gameplay). Stats limita o nivel por seguranca.
-	MaxLevel = 30,
 	-- Cada ponto individual soma esta fracao ao atributo-base.
 	IndividualMax = 10,
 	IndividualPercentPerPoint = 0.02,
