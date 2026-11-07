@@ -422,6 +422,77 @@ return function(T, Harness)
 		T.eq(adapter:Load(KEY).status, "error")
 	end)
 
+	local REAL_STUDIO_ERROR = "403: Cannot write to DataStore from studio if API access is not enabled."
+
+	local function failingStore(adapter, message)
+		local store = adapter._store
+		function store:UpdateAsync()
+			error(message, 0)
+		end
+	end
+
+	T.test("adapter: a mensagem real do Studio (403 API access) cai para memoria e avisa", function()
+		local backend = Harness.newDataStoreBackend()
+		local clock = { now = 1000 }
+		local warnings = {}
+		local adapter = newServer(backend, clock, "A", {
+			studioMemoryFallback = true,
+			warn = function(message)
+				table.insert(warnings, message)
+			end,
+		})
+		failingStore(adapter, REAL_STUDIO_ERROR)
+		T.eq(adapter:Load(KEY).status, "new")
+		T.eq(#warnings, 1)
+		T.eq(adapter:Save(KEY, { schemaVersion = 1, wallet = { coins = 9 } }).ok, true)
+		T.eq(adapter:Load(KEY).data.wallet.coins, 9)
+		T.eq(stored(backend), nil, "nada foi gravado no DataStore real")
+	end)
+
+	T.test("adapter: variacoes de caixa e os textos antigos continuam reconhecidos no Studio", function()
+		for _, message in
+			{
+				"403: CANNOT WRITE TO DATASTORE FROM STUDIO IF API ACCESS IS NOT ENABLED.",
+				"Studio access to APIs is not allowed",
+				"You must publish this place to the web to access DataStore.",
+				"StudioAccessToApisNotAllowed",
+			}
+		do
+			local adapter = newServer(
+				Harness.newDataStoreBackend(),
+				{ now = 1000 },
+				"A",
+				{ studioMemoryFallback = true }
+			)
+			failingStore(adapter, message)
+			T.eq(adapter:Load(KEY).status, "new", message)
+		end
+	end)
+
+	T.test("adapter: fora do Studio a mensagem real falha sem gravar", function()
+		local backend = Harness.newDataStoreBackend()
+		local adapter = newServer(backend, { now = 1000 }, "A", { maxAttempts = 1 })
+		failingStore(adapter, REAL_STUDIO_ERROR)
+		T.eq(adapter:Load(KEY).status, "error")
+		T.eq(backend.writes, 0)
+		T.eq(stored(backend), nil)
+	end)
+
+	T.test("adapter: erro comum (503) nao aciona o fallback no Studio", function()
+		local backend = Harness.newDataStoreBackend()
+		local warnings = {}
+		local adapter = newServer(backend, { now = 1000 }, "A", {
+			studioMemoryFallback = true,
+			maxAttempts = 2,
+			warn = function(message)
+				table.insert(warnings, message)
+			end,
+		})
+		failingStore(adapter, "503: DataStore request was throttled")
+		T.eq(adapter:Load(KEY).status, "error")
+		T.eq(#warnings, 0)
+	end)
+
 	T.test("adapter: operacoes na mesma chave rodam uma por vez", function()
 		local backend = Harness.newDataStoreBackend()
 		local clock = { now = 1000 }

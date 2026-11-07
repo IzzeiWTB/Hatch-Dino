@@ -151,10 +151,17 @@ end
 
 -- Retry ----------------------------------------------------------------------------------------------
 
+-- Reconhece o erro de Studio sem acesso as APIs sem depender da frase inteira (a mensagem muda entre
+-- versoes). Exemplo real: "403: Cannot write to DataStore from studio if API access is not enabled."
 local function isStudioApiError(message: string): boolean
-	return string.find(message, "StudioAccessToApisNotAllowed", 1, true) ~= nil
-		or string.find(message, "Studio access to APIs", 1, true) ~= nil
-		or string.find(message, "must publish this place", 1, true) ~= nil
+	local text = string.lower(message)
+	local function has(fragment: string): boolean
+		return string.find(text, fragment, 1, true) ~= nil
+	end
+	if has("studioaccesstoapisnotallowed") or has("studio access to apis") or has("must publish this place") then
+		return true
+	end
+	return has("studio") and (has("api access") or has("403:"))
 end
 
 -- Roda UpdateAsync com backoff exponencial. Devolve true ou false e o ultimo erro.
