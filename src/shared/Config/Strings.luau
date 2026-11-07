@@ -105,6 +105,14 @@ Strings.Common = {
 	Cancel = "Cancel",
 }
 
+-- Mensagens de Player:Kick quando os dados nao puderem ser carregados ou protegidos.
+Strings.Kick = {
+	Locked = "Your data is open in another session. Please wait a moment and rejoin.",
+	LoadFailed = "We couldn't load your data. Please rejoin in a moment.",
+	Refused = "Your data was created by a newer version of the game. Please try again later.",
+	LostLock = "Your session was closed to protect your data. Please rejoin.",
+} :: { [string]: string }
+
 -- Texto para um codigo de ActionResult; cobre codigos do servidor e do cliente.
 function Strings.errorText(code: string): string
 	return Strings.Errors[code] or Strings.ClientErrors[code] or Strings.FallbackError
