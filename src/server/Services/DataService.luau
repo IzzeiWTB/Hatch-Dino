@@ -324,7 +324,7 @@ local function loadPlayer(player: Player)
 	local data: Types.PlayerData
 	local isNew = result.status == "new"
 	if isNew then
-		data = PlayerData.new(now)
+		data = PlayerData.new(now, Guid.new)
 	else
 		local migrated = Migrations.run(result.data)
 		if not migrated.ok then
