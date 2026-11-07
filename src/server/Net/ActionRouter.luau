@@ -32,6 +32,8 @@ type PlayerState = {
 	position: number,
 	queue: { () -> () },
 	running: boolean,
+	-- Threads esperando o jogador ficar ocioso (ver WaitIdle).
+	idleWaiters: { () -> () },
 }
 
 type Registered = { schema: Schema.Validator, handler: Handler }
@@ -48,6 +50,8 @@ export type Router = typeof(setmetatable(
 	{} :: {
 		_registered: { [string]: Registered },
 		_players: { [number]: PlayerState },
+		-- Quem saiu com acao em andamento: WaitIdle precisa achar o estado.
+		_draining: { [number]: PlayerState },
 		_deps: Deps?,
 		_limiter: RateLimiter.RateLimiter?,
 		_connection: { Disconnect: (any) -> () }?,
@@ -59,6 +63,7 @@ function Router.new(deps: Deps?): Router
 	local self = setmetatable({
 		_registered = {},
 		_players = {},
+		_draining = {},
 		_deps = nil,
 		_limiter = nil,
 		_connection = nil,
@@ -129,7 +134,7 @@ end
 local function stateFor(self: Router, player: Player): PlayerState
 	local state = self._players[player.UserId]
 	if state == nil then
-		state = { seen = {}, ring = {}, position = 1, queue = {}, running = false }
+		state = { seen = {}, ring = {}, position = 1, queue = {}, running = false, idleWaiters = {} }
 		self._players[player.UserId] = state
 	end
 	return state :: PlayerState
@@ -255,7 +260,60 @@ function Router.Handle(self: Router, player: Player, action: any, requestId: any
 		end
 	end
 	state.running = false
+	if self._draining[userId] == state then
+		self._draining[userId] = nil
+	end
+	local waiters = state.idleWaiters
+	state.idleWaiters = {}
+	for _, wake in waiters do
+		wake()
+	end
 	return finalCode
+end
+
+local function isIdleState(state: PlayerState?): boolean
+	return state == nil or (not state.running and #state.queue == 0)
+end
+
+local function stateOf(self: Router, player: Player): PlayerState?
+	return self._players[player.UserId] or self._draining[player.UserId]
+end
+
+-- True quando o jogador nao tem acao em andamento nem na fila.
+function Router.IsIdle(self: Router, player: Player): boolean
+	return isIdleState(stateOf(self, player))
+end
+
+-- Cede ate o jogador ficar ocioso. Devolve false se `timeout` (segundos) acabou antes.
+-- Chamar de dentro de um handler do proprio jogador espera para sempre (ate o timeout).
+function Router.WaitIdle(self: Router, player: Player, timeout: number?): boolean
+	local state = stateOf(self, player)
+	if state == nil or isIdleState(state) then
+		return true
+	end
+	local thread = coroutine.running()
+	local result: boolean? = nil
+	local timer: thread? = nil
+	local function finish(idle: boolean)
+		if result ~= nil then
+			return
+		end
+		result = idle
+		if timer ~= nil and idle then
+			task.cancel(timer)
+		end
+		task.spawn(thread)
+	end
+	table.insert(state.idleWaiters, function()
+		finish(true)
+	end)
+	if timeout ~= nil then
+		timer = task.delay(timeout, function()
+			finish(false)
+		end)
+	end
+	coroutine.yield()
+	return result == true
 end
 
 function Router.Connect(self: Router)
@@ -270,6 +328,10 @@ function Router.Connect(self: Router)
 end
 
 function Router.PlayerRemoving(self: Router, player: Player)
+	local state = self._players[player.UserId]
+	if state ~= nil and state.running then
+		self._draining[player.UserId] = state
+	end
 	self._players[player.UserId] = nil
 	local limiter = self._limiter
 	if limiter then
@@ -296,6 +358,14 @@ end
 
 function ActionRouter.PlayerRemoving(player: Player)
 	default:PlayerRemoving(player)
+end
+
+function ActionRouter.IsIdle(player: Player): boolean
+	return default:IsIdle(player)
+end
+
+function ActionRouter.WaitIdle(player: Player, timeout: number?): boolean
+	return default:WaitIdle(player, timeout)
 end
 
 function ActionRouter.Default(): Router

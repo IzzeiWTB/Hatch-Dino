@@ -4,19 +4,18 @@
 --   * Add satura no teto de Economy.MaxWallet.
 --   * Grant e atomica e unica por grantId: repetir o mesmo id nao credita de novo.
 --
--- Nota: o credito de XP em Grant escreve em `dinos` aqui, porque ainda nao existe DinoService.
--- Quando existir, ele deve assumir essa escrita (pedir ao team-lead antes de mudar o contrato).
+-- O credito de XP em Grant vai por DinoService.AddXp: este servico nunca escreve em `dinos`.
 -- Grant nao salva sozinho: grantId e saldo entram juntos no mesmo registro, entao uma queda antes
--- do proximo save perde as duas coisas, nunca so uma. Use DataService.SaveNow em pontos criticos.
+-- do proximo save perde as duas coisas, nunca so uma. Use DataService.RequestSave em pontos criticos.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Economy = require(ReplicatedStorage.Shared.Config.Economy)
 local Signal = require(ReplicatedStorage.Shared.Modules.Signal)
-local Xp = require(ReplicatedStorage.Shared.Modules.Xp)
 local Types = require(ReplicatedStorage.Shared.Types)
 
 local DataService = require(script.Parent.DataService)
+local DinoService = require(script.Parent.DinoService)
 
 local EconomyService = {}
 EconomyService.Name = "EconomyService"
@@ -138,12 +137,8 @@ function EconomyService.Grant(player: Player, grantId: string, rewards: Types.Re
 	end
 	if rewards.dinoXp then
 		for dinoId, amount in rewards.dinoXp do
-			local dino = data.dinos[dinoId]
-			local applied = Xp.apply(dino.level, dino.xp, amount)
-			dino.level = applied.level
-			dino.xp = applied.xp
+			DinoService.AddXp(player, dinoId, amount)
 		end
-		DataService.MarkDirty(player, "dinos")
 	end
 
 	table.insert(data.grants, grantId)

@@ -1,0 +1,52 @@
+local fs = require("@lune/fs")
+local luau = require("@lune/luau")
+
+return function(T, Harness)
+	local Support = luau.load(fs.readFile("tests/gameplay/support/server.luau"))()
+
+	local function strings(ctx)
+		return ctx.sandbox.require("ReplicatedStorage/Shared/Config/Strings")
+	end
+
+	T.test("expulsao: dados em uso em outro servidor usa Strings.Kick.Locked", function()
+		local backend = Harness.newDataStoreBackend()
+		local serverA = Support.new(Harness, { backend = backend, jobId = "A" })
+		local serverB = Support.new(Harness, { backend = backend, jobId = "B" })
+		serverA.join(1)
+		local blocked = serverB.join(1)
+		T.eq(blocked.kicked, strings(serverB).Kick.Locked)
+	end)
+
+	T.test("expulsao: falha de leitura usa Strings.Kick.LoadFailed", function()
+		local backend = Harness.newDataStoreBackend()
+		local server = Support.new(Harness, { backend = backend })
+		backend.failures.UpdateAsync = 1000
+		local player = server.join(1)
+		T.eq(player.kicked, strings(server).Kick.LoadFailed)
+	end)
+
+	T.test("expulsao: save de versao futura usa Strings.Kick.Refused", function()
+		local backend = Harness.newDataStoreBackend()
+		local first = Support.new(Harness, { backend = backend })
+		first.leave(first.join(1))
+		local store = first.sandbox.fakes.DataStoreService:GetDataStore("PlayerData_v1")
+		local record = store:GetAsync("Player_1")
+		record.data.schemaVersion = 99
+		store:SetAsync("Player_1", record)
+		local server = Support.new(Harness, { backend = backend, jobId = "B" })
+		local player = server.join(1)
+		T.eq(player.kicked, strings(server).Kick.Refused)
+	end)
+
+	T.test("expulsao: perder o lock usa Strings.Kick.LostLock", function()
+		local backend = Harness.newDataStoreBackend()
+		local serverA = Support.new(Harness, { backend = backend, jobId = "A" })
+		local serverB = Support.new(Harness, { backend = backend, jobId = "B" })
+		local onA = serverA.join(1)
+		serverB.advance(421)
+		local onB = serverB.join(1)
+		T.ok(serverB.data(onB) ~= nil, "o lock expirou e B assumiu")
+		serverA.DataService.SaveNow(onA)
+		T.eq(onA.kicked, strings(serverA).Kick.LostLock)
+	end)
+end

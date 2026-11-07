@@ -16,7 +16,9 @@ local DataStoreService = game:GetService("DataStoreService")
 local Actions = require(ReplicatedStorage.Shared.Constants.Actions)
 local ErrorCodes = require(ReplicatedStorage.Shared.Constants.ErrorCodes)
 local RemoteNames = require(ReplicatedStorage.Shared.Constants.RemoteNames)
+local Strings = require(ReplicatedStorage.Shared.Config.Strings)
 local Guid = require(ReplicatedStorage.Shared.Modules.Guid)
+local Economy = require(ReplicatedStorage.Shared.Config.Economy)
 local Schema = require(ReplicatedStorage.Shared.Modules.Schema)
 local Signal = require(ReplicatedStorage.Shared.Modules.Signal)
 local Types = require(ReplicatedStorage.Shared.Types)
@@ -37,6 +39,10 @@ type Session = {
 	patchScheduled: boolean,
 	nextSaveAt: number,
 	saving: boolean,
+	-- RequestSave: quando foi a ultima escrita pedida e se ha pedido esperando o fim do intervalo.
+	lastRequestedSaveAt: number?,
+	saveRequested: boolean,
+	saveScheduled: boolean,
 	-- Quantos saves desta sessao estao em andamento (saida, autosave, SaveNow).
 	inflight: number,
 	lockLost: boolean,
@@ -51,6 +57,8 @@ DataService.Name = "DataService"
 DataService.PlayerLoaded = Signal.new()
 -- Disparado quando o jogador comecou a sair, antes do salvamento final.
 DataService.PlayerLeaving = Signal.new()
+-- Disparado depois de cada StateSnapshot enviado ao cliente (o cliente ja esta pronto para eventos).
+DataService.SnapshotSent = Signal.new()
 
 local DATASTORE_NAME = "PlayerData_v1"
 
@@ -62,17 +70,12 @@ local config = {
 	patchInterval = 0.2,
 	closeWaitSteps = 250,
 	closeWaitStep = 0.1,
+	-- Quanto o save final espera a acao em andamento do jogador (segundos).
+	idleWaitTimeout = 30,
 	-- Injetaveis para teste.
 	wait = task.wait,
 	delay = task.delay,
 	now = os.time,
-}
-
-local MESSAGES = {
-	LOCKED = "Your data is in use on another server. Please rejoin in a moment.",
-	LOAD_FAILED = "We could not load your data. Nothing was changed. Please rejoin.",
-	REFUSED = "Your save could not be opened safely. Nothing was changed. Please contact support.",
-	LOST_LOCK = "Your session ended because your data was opened elsewhere.",
 }
 
 local sessions: { [Player]: Session } = {}
@@ -162,6 +165,11 @@ local function sendPatch(session: Session)
 	end
 end
 
+-- Horario do servidor em segundos (injetavel em teste). Todo servico usa este relogio.
+function DataService.Now(): number
+	return config.now()
+end
+
 -- Marca uma chave de PlayerData como alterada. Chaves publicas viram um StatePatch agrupado.
 function DataService.MarkDirty(player: Player, key: string)
 	local session = sessions[player]
@@ -201,6 +209,7 @@ local function sendSnapshot(session: Session)
 			state = PlayerData.toPublic(session.data),
 		})
 	end
+	DataService.SnapshotSent:Fire(session.player)
 end
 
 local function kick(player: Player, message: string)
@@ -238,7 +247,7 @@ local function persist(session: Session, release: boolean): boolean
 		-- Outro servidor e o dono do perfil: parar de gravar e tirar o jogador daqui.
 		session.lockLost = true
 		if session.state == "active" then
-			kick(session.player, MESSAGES.LOST_LOCK)
+			kick(session.player, Strings.Kick.LostLock)
 		end
 	end
 	return false
@@ -251,6 +260,40 @@ function DataService.SaveNow(player: Player): boolean
 		return false
 	end
 	return persist(session, false)
+end
+
+-- Pede um save sem ceder e sem estourar o orcamento do DataStore: no maximo uma escrita por jogador a
+-- cada Economy.SaveRequestInterval. Pedidos dentro do intervalo viram um so, gravado ao fim dele.
+-- Nada roda depois da saida: o save final (e o BindToClose) cuidam do resto.
+local function runRequestedSave(session: Session)
+	session.saveScheduled = false
+	if session.state ~= "active" or not session.saveRequested then
+		return
+	end
+	session.saveRequested = false
+	session.lastRequestedSaveAt = config.now()
+	task.spawn(persist, session, false)
+end
+
+function DataService.RequestSave(player: Player)
+	local session = sessions[player]
+	if session == nil or session.state ~= "active" then
+		return
+	end
+	session.saveRequested = true
+	if session.saveScheduled then
+		return
+	end
+	local last = session.lastRequestedSaveAt
+	local wait = if last == nil then 0 else Economy.SaveRequestInterval - (config.now() - last)
+	if wait <= 0 then
+		runRequestedSave(session)
+		return
+	end
+	session.saveScheduled = true
+	config.delay(wait, function()
+		runRequestedSave(session)
+	end)
 end
 
 -- Carga -----------------------------------------------------------------------------------------------
@@ -274,6 +317,9 @@ local function loadPlayer(player: Player)
 		patchScheduled = false,
 		nextSaveAt = 0,
 		saving = false,
+		lastRequestedSaveAt = nil,
+		saveRequested = false,
+		saveScheduled = false,
 		inflight = 0,
 		lockLost = false,
 	}
@@ -299,14 +345,14 @@ local function loadPlayer(player: Player)
 	if result.status == "locked" then
 		sessions[player] = nil
 		session.state = "closed"
-		kick(player, MESSAGES.LOCKED)
+		kick(player, Strings.Kick.Locked)
 		return
 	elseif result.status == "error" then
 		-- Nao grava nada. O lock, se foi tomado, expira sozinho.
 		warn(`DataService: load failed for {session.key}: {tostring(result.reason)}`)
 		sessions[player] = nil
 		session.state = "closed"
-		kick(player, MESSAGES.LOAD_FAILED)
+		kick(player, Strings.Kick.LoadFailed)
 		return
 	end
 
@@ -314,17 +360,17 @@ local function loadPlayer(player: Player)
 	local data: Types.PlayerData
 	local isNew = result.status == "new"
 	if isNew then
-		data = PlayerData.new(now)
+		data = PlayerData.new(now, Guid.new)
 	else
 		local migrated = Migrations.run(result.data)
 		if not migrated.ok then
-			refuse(session, MESSAGES.REFUSED, migrated.reason)
+			refuse(session, Strings.Kick.Refused, migrated.reason)
 			return
 		end
 		data = PlayerData.reconcile(migrated.data, now)
 		local valid, reason = PlayerData.validate(data)
 		if not valid then
-			refuse(session, MESSAGES.REFUSED, reason or "invalid")
+			refuse(session, Strings.Kick.Refused, reason or "invalid")
 			return
 		end
 	end
@@ -351,6 +397,10 @@ local function removePlayer(player: Player)
 	end
 	session.state = "leaving"
 	DataService.PlayerLeaving:Fire(player, session.data)
+	-- Uma acao que cedeu (ex.: SaveNow dentro do handler) ainda segura `data`; o save final espera.
+	if not ActionRouter.WaitIdle(player, config.idleWaitTimeout) then
+		warn(`DataService: action still running for {session.key}, saving anyway`)
+	end
 	persist(session, true)
 	session.state = "closed"
 	sessions[player] = nil
@@ -385,6 +435,7 @@ function DataService.SaveAllAndRelease()
 		if session.state == "active" then
 			session.state = "leaving"
 			task.spawn(function()
+				ActionRouter.WaitIdle(session.player, config.idleWaitTimeout)
 				persist(session, true)
 				session.state = "closed"
 			end)

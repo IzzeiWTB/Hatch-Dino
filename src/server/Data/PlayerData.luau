@@ -5,6 +5,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Economy = require(ReplicatedStorage.Shared.Config.Economy)
+local Eggs = require(ReplicatedStorage.Shared.Config.Eggs)
 local Island = require(ReplicatedStorage.Shared.Config.Island)
 local Types = require(ReplicatedStorage.Shared.Types)
 
@@ -49,7 +50,13 @@ local function newNests(now: number): { [string]: Types.NestRecord }
 	return nests
 end
 
-function PlayerData.new(now: number): PlayerData
+-- Perfil novo. Com `newId`, nasce com o primeiro ovo (Basic Egg guardado); sem ele, nenhum ovo.
+function PlayerData.new(now: number, newId: (() -> string)?): PlayerData
+	local eggs: { [string]: Types.EggRecord } = {}
+	if newId ~= nil then
+		local eggId = newId()
+		eggs[eggId] = { id = eggId, eggTypeId = Eggs.TutorialEggId, state = "stored" }
+	end
 	return {
 		schemaVersion = PlayerData.SCHEMA_VERSION,
 		wallet = {
@@ -58,7 +65,7 @@ function PlayerData.new(now: number): PlayerData
 			food = Economy.Starting.food,
 		},
 		dinos = {},
-		eggs = {},
+		eggs = eggs,
 		team = {},
 		island = {
 			tier = Island.StartingTier,
