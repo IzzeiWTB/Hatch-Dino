@@ -4,6 +4,7 @@
 
 local Types = require(script.Parent.Parent.Types)
 local Species = require(script.Parent.Parent.Config.Species)
+local Economy = require(script.Parent.Parent.Config.Economy)
 local StatFormula = require(script.Parent.Parent.Config.StatFormula)
 
 local Stats = {}
@@ -32,7 +33,7 @@ function Stats.derive(
 		error(`unknown species {speciesId}`, 2)
 	end
 
-	local safeLevel = sanitize(level, 1, StatFormula.MaxLevel)
+	local safeLevel = sanitize(level, 1, Economy.MaxLevel)
 	local points = individual or { hp = 0, attack = 0, defense = 0, speed = 0 }
 	local max = StatFormula.IndividualMax
 	local mutation = if mutationId ~= nil then StatFormula.Mutations[mutationId] else nil
