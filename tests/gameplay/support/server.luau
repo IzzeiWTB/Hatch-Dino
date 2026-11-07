@@ -91,6 +91,7 @@ function Support.new(Harness, options)
 
 	function ctx.joinNoWait(userId, joinOptions)
 		local player = sandbox.addPlayer(userId)
+		player.CharacterAdded = Harness.newSignal()
 		if not (joinOptions and joinOptions.noCharacter) then
 			player.Character = ctx.newCharacter()
 		end
