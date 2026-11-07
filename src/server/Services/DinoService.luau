@@ -132,10 +132,7 @@ local function setTeam(player: Player, dinoIds: { string }): (boolean, string)
 		end
 		seen[dinoId] = true
 	end
-	local team: { string } = {}
-	for index, dinoId in dinoIds do
-		team[index] = dinoId
-	end
+	local team = table.clone(dinoIds)
 	data.team = team
 	DataService.MarkDirty(player, "team")
 	return true, ErrorCodes.OK
