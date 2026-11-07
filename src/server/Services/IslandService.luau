@@ -14,6 +14,7 @@ local ErrorCodes = require(ReplicatedStorage.Shared.Constants.ErrorCodes)
 local Island = require(ReplicatedStorage.Shared.Config.Island)
 local Species = require(ReplicatedStorage.Shared.Config.Species)
 local Strings = require(ReplicatedStorage.Shared.Config.Strings)
+local RemoteNames = require(ReplicatedStorage.Shared.Constants.RemoteNames)
 local Schema = require(ReplicatedStorage.Shared.Modules.Schema)
 local Types = require(ReplicatedStorage.Shared.Types)
 
@@ -21,6 +22,7 @@ local ActionRouter = require(script.Parent.Parent.Net.ActionRouter)
 local IslandBuilder = require(script.Parent.Parent.World.IslandBuilder)
 local NestView = require(script.Parent.Parent.World.NestView)
 local DataService = require(script.Parent.DataService)
+local Remotes = require(script.Parent.Parent.Net.Remotes)
 local EconomyService = require(script.Parent.EconomyService)
 local ProductionService = require(script.Parent.ProductionService)
 
@@ -38,6 +40,7 @@ local slots: { [number]: Player } = {}
 local islandsFolder: Instance? = nil
 local modelBuilder: NestView.ModelBuilder? = nil
 local nestTexts: NestView.Options? = nil
+local remotes: { [string]: RemoteEvent } = {}
 
 -- Mundo -------------------------------------------------------------------------------------------------
 
@@ -140,6 +143,14 @@ local function release(player: Player)
 	entry.built.model:Destroy()
 end
 
+-- Avisa so o dono para abrir o painel do ninho.
+local function sendOpenNest(player: Player, nestId: string)
+	local remote = remotes[RemoteNames.GameEvent]
+	if remote then
+		remote:FireClient(player, { kind = "openNest", payload = { nestId = nestId } })
+	end
+end
+
 local function onLoaded(player: Player, data: Types.PlayerData)
 	if entries[player] ~= nil then
 		return
@@ -153,7 +164,12 @@ local function onLoaded(player: Player, data: Types.PlayerData)
 	for nestId, nest in data.island.nests do
 		unlocked[nestId] = nest.unlocked
 	end
-	local built = IslandBuilder.build(slot, player.UserId, unlocked, nestTexts)
+	local options: NestView.Options = {
+		actionText = if nestTexts then nestTexts.actionText else nil,
+		objectText = if nestTexts then nestTexts.objectText else nil,
+		onOpen = sendOpenNest,
+	}
+	local built = IslandBuilder.build(slot, player.UserId, unlocked, options)
 	built.model.Parent = getFolder()
 
 	local entry: Entry = { slot = slot, built = built, connection = nil }
@@ -274,6 +290,7 @@ function IslandService.UnlockNest(player: Player, nestId: string): (boolean, str
 end
 
 function IslandService.Init()
+	remotes = Remotes.Setup(ReplicatedStorage)
 	ActionRouter.Register(
 		Actions.AssignNest,
 		Schema.object({ dinoId = Schema.id(), nestId = Schema.id() }),

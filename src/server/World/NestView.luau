@@ -14,6 +14,8 @@ export type ModelBuilder = (speciesId: string) -> Model
 export type Options = {
 	actionText: string?,
 	objectText: string?,
+	-- Chamado quando o DONO aciona o prompt (quem nao e dono e ignorado aqui).
+	onOpen: ((player: Player, nestId: string) -> ())?,
 }
 
 local NestView = {}
@@ -81,6 +83,16 @@ function NestView.build(
 	prompt:SetAttribute("NestId", nestId)
 	prompt:SetAttribute("OwnerUserId", ownerUserId)
 	prompt.Parent = base
+
+	-- O painel abre pelo servidor: o Triggered do cliente nao e garantido. So o dono abre.
+	local onOpen = if options then options.onOpen else nil
+	if onOpen ~= nil then
+		prompt.Triggered:Connect(function(who: Player)
+			if who.UserId == ownerUserId then
+				onOpen(who, nestId)
+			end
+		end)
+	end
 
 	return model
 end
