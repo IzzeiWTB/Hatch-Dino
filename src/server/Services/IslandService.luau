@@ -13,6 +13,7 @@ local Actions = require(ReplicatedStorage.Shared.Constants.Actions)
 local ErrorCodes = require(ReplicatedStorage.Shared.Constants.ErrorCodes)
 local Island = require(ReplicatedStorage.Shared.Config.Island)
 local Species = require(ReplicatedStorage.Shared.Config.Species)
+local Strings = require(ReplicatedStorage.Shared.Config.Strings)
 local Schema = require(ReplicatedStorage.Shared.Modules.Schema)
 local Types = require(ReplicatedStorage.Shared.Types)
 
@@ -295,6 +296,12 @@ function IslandService.Init()
 	if factory ~= nil and modelBuilder == nil then
 		local loaded = (require :: any)(factory)
 		modelBuilder = loaded.build
+	end
+
+	-- Textos do prompt do ninho: Strings.World.NestAction / NestObject, quando ui-ux os definir.
+	local world = (Strings :: any).World
+	if nestTexts == nil and type(world) == "table" then
+		nestTexts = { actionText = world.NestAction, objectText = world.NestObject }
 	end
 
 	DataService.PlayerLoaded:Connect(onLoaded)

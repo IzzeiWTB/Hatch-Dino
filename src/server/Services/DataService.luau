@@ -16,6 +16,7 @@ local DataStoreService = game:GetService("DataStoreService")
 local Actions = require(ReplicatedStorage.Shared.Constants.Actions)
 local ErrorCodes = require(ReplicatedStorage.Shared.Constants.ErrorCodes)
 local RemoteNames = require(ReplicatedStorage.Shared.Constants.RemoteNames)
+local Strings = require(ReplicatedStorage.Shared.Config.Strings)
 local Guid = require(ReplicatedStorage.Shared.Modules.Guid)
 local Schema = require(ReplicatedStorage.Shared.Modules.Schema)
 local Signal = require(ReplicatedStorage.Shared.Modules.Signal)
@@ -70,13 +71,6 @@ local config = {
 	wait = task.wait,
 	delay = task.delay,
 	now = os.time,
-}
-
-local MESSAGES = {
-	LOCKED = "Your data is in use on another server. Please rejoin in a moment.",
-	LOAD_FAILED = "We could not load your data. Nothing was changed. Please rejoin.",
-	REFUSED = "Your save could not be opened safely. Nothing was changed. Please contact support.",
-	LOST_LOCK = "Your session ended because your data was opened elsewhere.",
 }
 
 local sessions: { [Player]: Session } = {}
@@ -248,7 +242,7 @@ local function persist(session: Session, release: boolean): boolean
 		-- Outro servidor e o dono do perfil: parar de gravar e tirar o jogador daqui.
 		session.lockLost = true
 		if session.state == "active" then
-			kick(session.player, MESSAGES.LOST_LOCK)
+			kick(session.player, Strings.Kick.LostLock)
 		end
 	end
 	return false
@@ -309,14 +303,14 @@ local function loadPlayer(player: Player)
 	if result.status == "locked" then
 		sessions[player] = nil
 		session.state = "closed"
-		kick(player, MESSAGES.LOCKED)
+		kick(player, Strings.Kick.Locked)
 		return
 	elseif result.status == "error" then
 		-- Nao grava nada. O lock, se foi tomado, expira sozinho.
 		warn(`DataService: load failed for {session.key}: {tostring(result.reason)}`)
 		sessions[player] = nil
 		session.state = "closed"
-		kick(player, MESSAGES.LOAD_FAILED)
+		kick(player, Strings.Kick.LoadFailed)
 		return
 	end
 
@@ -328,13 +322,13 @@ local function loadPlayer(player: Player)
 	else
 		local migrated = Migrations.run(result.data)
 		if not migrated.ok then
-			refuse(session, MESSAGES.REFUSED, migrated.reason)
+			refuse(session, Strings.Kick.Refused, migrated.reason)
 			return
 		end
 		data = PlayerData.reconcile(migrated.data, now)
 		local valid, reason = PlayerData.validate(data)
 		if not valid then
-			refuse(session, MESSAGES.REFUSED, reason or "invalid")
+			refuse(session, Strings.Kick.Refused, reason or "invalid")
 			return
 		end
 	end

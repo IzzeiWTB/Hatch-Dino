@@ -462,12 +462,24 @@ return function(T, Harness)
 		T.eq(ctx.request(player, ctx.Actions.AssignNest, { dinoId = dinoId, nestId = "nest_3" }).code, "OK")
 	end)
 
-	T.test("ninho: sem DinoModelFactory o modelo provisorio e usado sem erro", function()
+	T.test("ninho: usa o DinoModelFactory de Shared/Visual sem configuracao e apoia o modelo na base", function()
 		local ctx = setup()
 		local player = ctx.join(1)
-		local dinoId = newDino(ctx, player)
+		local dinoId = newDino(ctx, player, "solarex")
 		T.eq(ctx.request(player, ctx.Actions.AssignNest, { dinoId = dinoId, nestId = "nest_1" }).code, "OK")
-		local dino = ctx.islands():FindFirstChild("Island_1"):FindFirstChild("nest_1"):FindFirstChild("Dino")
+		local nest = ctx.islands():FindFirstChild("Island_1"):FindFirstChild("nest_1")
+		local dino = nest:FindFirstChild("Dino")
 		T.ok(dino ~= nil)
+		local parts = 0
+		for _, part in dino:GetDescendants() do
+			if part:IsA("BasePart") then
+				parts += 1
+				T.eq(part.Anchored, true)
+				T.eq(part.CanCollide, false)
+			end
+		end
+		T.ok(parts >= 2, "modelo de verdade, nao o provisorio")
+		local top = nest:FindFirstChild("Base").CFrame.Position.Y + 0.6
+		T.ok(math.abs(dino:GetPivot().Position.Y - (top + dino:GetAttribute("GroundOffset"))) < 1e-6)
 	end)
 end

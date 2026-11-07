@@ -109,7 +109,10 @@ function NestView.setDino(model: Model, speciesId: string?, buildModel: ModelBui
 	end
 	local base = model.PrimaryPart
 	if base ~= nil then
-		dino:PivotTo(base.CFrame * CFrame.Angles(0, 0, -math.pi / 2) * CFrame.new(0, BASE_HEIGHT / 2 + 0.2, 0))
+		-- GroundOffset (DinoModelFactory): distancia do pivo ate o chao do modelo.
+		local ground = dino:GetAttribute("GroundOffset")
+		local lift = if type(ground) == "number" then ground else 1.5
+		dino:PivotTo(base.CFrame * CFrame.Angles(0, 0, -math.pi / 2) * CFrame.new(0, BASE_HEIGHT / 2 + lift, 0))
 	end
 	dino.Parent = model
 end
