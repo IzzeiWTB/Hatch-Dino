@@ -12,7 +12,6 @@ local Client = UI.Parent
 local Actions = require(ReplicatedStorage.Shared.Constants.Actions)
 local GameEventController = require(Client.Controllers.GameEventController)
 local NavigationController = require(Client.Controllers.NavigationController)
-local NestController = require(Client.Controllers.NestController)
 local Create = require(UI.Components.Create)
 local DinoDetails = require(UI.Screens.DinoDetails)
 local Hatch = require(UI.Screens.Hatch)
@@ -32,8 +31,6 @@ export type Dependencies = {
 	Toast: any, -- Components/Toast
 	GetServerTime: () -> number,
 	GameEvent: any, -- RemoteEvent
-	PromptTriggered: any, -- ProximityPromptService.PromptTriggered
-	LocalUserId: number,
 	-- Agendador da animacao de abertura (padrao: task.delay). Injetavel nos testes.
 	Schedule: HatchReveal.Schedule?,
 }
@@ -52,8 +49,6 @@ local VALID_PROPS = {
 	"Toast",
 	"GetServerTime",
 	"GameEvent",
-	"PromptTriggered",
-	"LocalUserId",
 	"Schedule",
 }
 
@@ -115,14 +110,23 @@ function Mount.new(deps: Dependencies): Mount
 	navigation:Register(ScreenIds.Shop, shop)
 
 	local offlineReward = OfflineReward.new({ Parent = root })
-	GameEventController.new({ GameEvent = deps.GameEvent, OfflineReward = offlineReward })
-	NestController.new({
-		PromptTriggered = deps.PromptTriggered,
-		LocalUserId = deps.LocalUserId,
-		Navigation = navigation,
-	})
+	GameEventController.new({ GameEvent = deps.GameEvent, OfflineReward = offlineReward, Navigation = navigation })
 
 	return { Hud = hud, Reveal = reveal, OfflineReward = offlineReward }
+end
+
+-- Monta a interface e so depois pede o snapshot: o servidor envia o offlineReward logo apos o primeiro
+-- snapshot, e o GameEventController precisa estar escutando. Insiste no pedido ate o estado chegar.
+function Mount.start(deps: Dependencies): Mount
+	local mounted = Mount.new(deps)
+	local store = deps.Store
+	task.spawn(function()
+		while not store:IsReady() do
+			store:RequestSnapshot()
+			task.wait(store.snapshotInterval())
+		end
+	end)
+	return mounted
 end
 
 return Mount

@@ -4,7 +4,6 @@
 -- resultado; as regras reais de jogo sao do backend e estao cobertas em tests/gameplay.
 return function(T, Harness)
 	local CLIENT = "StarterPlayer/StarterPlayerScripts/Client"
-	local USER_ID = 42
 
 	local function named(root, name)
 		local found = root:FindFirstChild(name, true)
@@ -108,6 +107,12 @@ return function(T, Harness)
 			state = deepCopy(server.state),
 		})
 		reply(requestId, true, "OK")
+		-- Como o servidor real: o offlineReward pendente sai logo depois do primeiro snapshot.
+		local pending = server.pendingOffline
+		if pending then
+			server.pendingOffline = nil
+			server.client.gameEvent.OnClientEvent:Fire({ kind = "offlineReward", payload = pending })
+		end
 	end
 	handlers[Actions.BuyItem] = function(requestId, payload)
 		local egg = Eggs.ById[payload.itemId]
@@ -180,7 +185,6 @@ return function(T, Harness)
 		local client = {
 			actionResult = { OnClientEvent = Harness.newSignal() },
 			gameEvent = { OnClientEvent = Harness.newSignal() },
-			prompt = Harness.newSignal(),
 		}
 		local net = Net.new({
 			actionRequest = {
@@ -234,7 +238,7 @@ return function(T, Harness)
 
 		client.root = root
 		client.navigation = navigation
-		client.mount = Mount.new({
+		client.mount = Mount.start({
 			Root = root,
 			Store = store,
 			Net = net,
@@ -244,28 +248,14 @@ return function(T, Harness)
 				return clock.now
 			end,
 			GameEvent = client.gameEvent,
-			PromptTriggered = client.prompt,
-			LocalUserId = USER_ID,
 			Schedule = schedule,
 		})
-		store:RequestSnapshot()
 		return client
 	end
 
 	local function tick(seconds)
 		clock.now += seconds
 		sandbox.fakes.RunService.Heartbeat:Fire(seconds)
-	end
-
-	local function nestPrompt(nestId, owner)
-		local model = env.Instance.new("Model")
-		model:SetAttribute("NestId", nestId)
-		model:SetAttribute("OwnerUserId", owner)
-		local part = env.Instance.new("Part")
-		part.Parent = model
-		local prompt = env.Instance.new("ProximityPrompt")
-		prompt.Parent = part
-		return prompt
 	end
 
 	T.test("fluxo: primeira sessao, do ovo ate Coins coletadas, depois sair e voltar", function()
@@ -338,8 +328,8 @@ return function(T, Harness)
 		T.eq(card.Badge.Visible, true)
 		client.navigation:Close()
 
-		-- 8. O dono aciona o prompt do ninho: o painel mostra a producao acumulando.
-		client.prompt:Fire(nestPrompt("nest_1", USER_ID), { UserId = USER_ID })
+		-- 8. O servidor manda openNest ao dono: o painel mostra a producao acumulando.
+		client.gameEvent.OnClientEvent:Fire({ kind = "openNest", payload = { nestId = "nest_1" } })
 		T.eq(client.navigation:GetCurrent(), "NestPanel")
 		local panel = named(client.root, "NestPanelWindow")
 		local rate = Production.rate("cindertail", 1, 0)
@@ -352,11 +342,6 @@ return function(T, Harness)
 		named(panel, "Collect").Activated:Fire()
 		T.eq(client.store:GetState().wallet.coins, 210)
 		T.eq(named(panel, "Stored").Text, "Stored:  0 / 3,600")
-
-		-- ninho de outra ilha nao abre o painel
-		client.navigation:Close()
-		client.prompt:Fire(nestPrompt("nest_1", 999), { UserId = USER_ID })
-		T.eq(client.navigation:GetCurrent(), nil)
 
 		-- 10. Deixa acumular, sai e volta uma hora depois.
 		tick(120)
@@ -382,11 +367,19 @@ return function(T, Harness)
 		back.mount.Hud.Instance.NavBar.Inventory.Activated:Fire()
 		T.eq(named(named(back.root, "InventoryWindow"), dinoId).Badge.Visible, true)
 		back.navigation:Close()
-		back.prompt:Fire(nestPrompt("nest_1", USER_ID), { UserId = USER_ID })
+		back.gameEvent.OnClientEvent:Fire({ kind = "openNest", payload = { nestId = "nest_1" } })
 		local backPanel = named(back.root, "NestPanelWindow")
 		T.eq(named(backPanel, "Name").Text, "Cindertail")
 		local stored = Production.pending(rate, server.state.island.nests.nest_1.lastCollectedAt, clock.now)
 		T.eq(named(backPanel, "Stored").Text, `Stored:  {Format.number(stored)} / 3,600`)
+	end)
+
+	T.test("fluxo: a interface escuta GameEvent antes do primeiro pedido de snapshot", function()
+		-- O evento chega no mesmo instante do primeiro snapshot: se o Mount rodasse depois do pedido, se perderia.
+		server.pendingOffline = { coins = 77, seconds = 120 }
+		local client = join()
+		T.eq(client.mount.OfflineReward:IsOpen(), true)
+		T.eq(named(client.root, "Away").Text, "You were away for 2m 00s")
 	end)
 
 	T.test("fluxo: comprar e incubar um segundo ovo; falta de Coins mostra o erro", function()

@@ -1,4 +1,4 @@
--- Painel do ninho, ProximityPrompt do dono, GameEvent e tela de recompensa offline, montados de verdade.
+-- Painel do ninho, GameEvent (openNest e offlineReward) e tela de recompensa offline, montados de verdade.
 return function(T, Harness)
 	local CLIENT = "StarterPlayer/StarterPlayerScripts/Client"
 
@@ -273,79 +273,6 @@ return function(T, Harness)
 		panel:Destroy()
 	end)
 
-	-- NestController -----------------------------------------------------------------------------------------
-
-	local function nestPrompt(env, nestId, ownerUserId, onPrompt)
-		local model = env.Instance.new("Model")
-		model.Name = "Nest"
-		if nestId then
-			model:SetAttribute("NestId", nestId)
-		end
-		if ownerUserId then
-			model:SetAttribute("OwnerUserId", ownerUserId)
-		end
-		local part = env.Instance.new("Part")
-		part.Parent = model
-		local prompt = env.Instance.new("ProximityPrompt")
-		if onPrompt then
-			prompt:SetAttribute("NestId", nestId)
-			prompt:SetAttribute("OwnerUserId", ownerUserId)
-		end
-		prompt.Parent = part
-		return prompt
-	end
-
-	T.test("nestcontroller: so o dono abre o painel do proprio ninho", function()
-		local f = setup()
-		local Navigation = f.load("Controllers/NavigationController")
-		local NestController = f.load("Controllers/NestController")
-		local navigation = Navigation.new()
-		local shown = {}
-		navigation:Register("NestPanel", {
-			Show = function(_, args)
-				table.insert(shown, args)
-			end,
-			Hide = function() end,
-		})
-		local triggered = Harness.newSignal()
-		local controller = NestController.new({ PromptTriggered = triggered, LocalUserId = 7, Navigation = navigation })
-		local me = { UserId = 7 }
-
-		triggered:Fire(nestPrompt(f.env, "nest_2", 7), me)
-		T.eq(#shown, 1)
-		T.eq(shown[1].nestId, "nest_2")
-		T.eq(navigation:GetCurrent(), "NestPanel")
-
-		-- atributos no proprio prompt tambem valem
-		navigation:Close()
-		T.eq(controller:Handle(nestPrompt(f.env, "nest_1", 7, true), me), true)
-		T.eq(shown[2].nestId, "nest_1")
-		navigation:Close()
-
-		T.eq(controller:Handle(nestPrompt(f.env, "nest_1", 8), me), false, "ninho de outra ilha")
-		T.eq(controller:Handle(nestPrompt(f.env, "nest_1", 7), { UserId = 8 }), false, "outro jogador")
-		T.eq(controller:Handle(nestPrompt(f.env, "nest_1", 7), nil), false)
-		T.eq(controller:Handle(nestPrompt(f.env, nil, nil), me), false, "prompt que nao e de ninho")
-		T.eq(controller:Handle(nestPrompt(f.env, "nest_1", nil), me), false, "sem dono")
-		T.eq(#shown, 2)
-
-		controller:Destroy()
-		triggered:Fire(nestPrompt(f.env, "nest_1", 7), me)
-		T.eq(#shown, 2, "desligado nao reage")
-	end)
-
-	T.test("nestcontroller: sem a tela registrada nao abre nada", function()
-		local f = setup()
-		local Navigation = f.load("Controllers/NavigationController")
-		local NestController = f.load("Controllers/NestController")
-		local controller = NestController.new({
-			PromptTriggered = Harness.newSignal(),
-			LocalUserId = 7,
-			Navigation = Navigation.new(),
-		})
-		T.eq(controller:Handle(nestPrompt(f.env, "nest_1", 7), { UserId = 7 }), false)
-	end)
-
 	-- GameEvent e recompensa offline -------------------------------------------------------------------------
 
 	T.test("gameevents: offlineReward valido abre a tela; formatos invalidos e outros tipos sao ignorados", function()
@@ -353,8 +280,18 @@ return function(T, Harness)
 		local GameEventController = f.load("Controllers/GameEventController")
 		local remote = { OnClientEvent = Harness.newSignal() }
 		local shown = {}
+		local Navigation = f.load("Controllers/NavigationController")
+		local navigation = Navigation.new()
+		local opened = {}
+		navigation:Register("NestPanel", {
+			Show = function(_, args)
+				table.insert(opened, args)
+			end,
+			Hide = function() end,
+		})
 		local controller = GameEventController.new({
 			GameEvent = remote,
+			Navigation = navigation,
 			OfflineReward = {
 				Show = function(_, reward)
 					table.insert(shown, reward)
@@ -391,9 +328,44 @@ return function(T, Harness)
 		-- tempo negativo (relogio estranho) vira zero
 		T.eq(controller:Handle({ kind = "offlineReward", payload = { coins = 10, seconds = -9 } }), true)
 		T.eq(shown[2].seconds, 0)
+
+		-- openNest: so ninhos que existem na ilha e com payload no formato certo
+		remote.OnClientEvent:Fire({ kind = "openNest", payload = { nestId = "nest_2" } })
+		T.eq(#opened, 1)
+		T.eq(opened[1].nestId, "nest_2")
+		T.eq(navigation:GetCurrent(), "NestPanel")
+		navigation:Close()
+		for _, event in
+			{
+				{ kind = "openNest" },
+				{ kind = "openNest", payload = {} },
+				{ kind = "openNest", payload = { nestId = 5 } },
+				{ kind = "openNest", payload = { nestId = "nest_99" } },
+				{ kind = "openNest", payload = { nestId = "" } },
+			}
+		do
+			T.eq(controller:Handle(event), false)
+		end
+		T.eq(#opened, 1)
+		T.eq(navigation:GetCurrent(), nil)
+
 		controller:Destroy()
 		remote.OnClientEvent:Fire({ kind = "offlineReward", payload = { coins = 1, seconds = 1 } })
+		remote.OnClientEvent:Fire({ kind = "openNest", payload = { nestId = "nest_1" } })
 		T.eq(#shown, 2)
+		T.eq(#opened, 1)
+	end)
+
+	T.test("gameevents: openNest sem a tela registrada nao quebra", function()
+		local f = setup()
+		local GameEventController = f.load("Controllers/GameEventController")
+		local Navigation = f.load("Controllers/NavigationController")
+		local controller = GameEventController.new({
+			GameEvent = { OnClientEvent = Harness.newSignal() },
+			Navigation = Navigation.new(),
+			OfflineReward = { Show = function() end },
+		})
+		T.eq(controller:Handle({ kind = "openNest", payload = { nestId = "nest_1" } }), false)
 	end)
 
 	T.test("offlinereward: mostra tempo fora e Coins, conta ate o valor e fecha em Collect", function()
@@ -402,7 +374,11 @@ return function(T, Harness)
 		local GameEventController = f.load("Controllers/GameEventController")
 		local screen = OfflineReward.new({ Parent = f.root })
 		local remote = { OnClientEvent = Harness.newSignal() }
-		GameEventController.new({ GameEvent = remote, OfflineReward = screen })
+		GameEventController.new({
+			GameEvent = remote,
+			OfflineReward = screen,
+			Navigation = f.load("Controllers/NavigationController").new(),
+		})
 
 		T.eq(screen:IsOpen(), false)
 		remote.OnClientEvent:Fire({ kind = "offlineReward", payload = { coins = 12345, seconds = 7500 } })

@@ -4,7 +4,6 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local ProximityPromptService = game:GetService("ProximityPromptService")
 local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -71,7 +70,7 @@ net.Completed:Connect(function(action: string, result: Net.Result)
 	end
 end)
 
-Mount.new({
+Mount.start({
 	Root = root,
 	Store = store,
 	Net = net,
@@ -81,14 +80,4 @@ Mount.new({
 		return workspace:GetServerTimeNow()
 	end,
 	GameEvent = remote(RemoteNames.GameEvent),
-	PromptTriggered = ProximityPromptService.PromptTriggered,
-	LocalUserId = player.UserId,
 })
-
--- Pede o estado inicial e insiste ate chegar (o servidor so envia depois do sinal de pronto).
-task.spawn(function()
-	while not store:IsReady() do
-		store:RequestSnapshot()
-		task.wait(Store.snapshotInterval())
-	end
-end)

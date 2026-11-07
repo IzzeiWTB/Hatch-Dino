@@ -1,5 +1,5 @@
 --!strict
--- Painel de um ninho da ilha, aberto pelo ProximityPrompt do dono (NestController).
+-- Painel de um ninho da ilha, aberto pelo servidor (GameEvent openNest) quando o dono aciona o prompt do ninho.
 -- Ninho com dinossauro: modelo, producao, Coins acumuladas (mesma conta do servidor, a partir de serverNow),
 -- Collect e Remove. Ninho vazio: lista de dinossauros livres para colocar. Ninho bloqueado: preco e Unlock.
 -- Toda mudanca e um pedido ao servidor; o resultado chega pelo Store.

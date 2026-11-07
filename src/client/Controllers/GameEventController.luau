@@ -1,10 +1,17 @@
 --!strict
--- Recebe GameEvent { kind, payload } do servidor e mostra a tela certa. Hoje so offlineReward tem tela
--- (payload { coins, seconds }); tipos desconhecidos sao ignorados. Todo valor e validado antes de ir para a tela,
+-- Recebe GameEvent { kind, payload } do servidor e mostra a tela certa: offlineReward (payload { coins, seconds })
+-- abre a recompensa offline e openNest (payload { nestId }) abre o painel do ninho, que o servidor manda so ao
+-- dono do ninho. Tipos desconhecidos sao ignorados. Todo valor e validado antes de ir para a tela,
 -- porque o cliente nunca confia em dados de rede sem checar o formato.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Island = require(ReplicatedStorage.Shared.Config.Island)
+local NavigationController = require(script.Parent.NavigationController)
 
 export type Dependencies = {
 	GameEvent: any, -- RemoteEvent (OnClientEvent)
+	Navigation: NavigationController.NavigationController,
 	OfflineReward: { Show: (self: any, reward: { coins: number, seconds: number }) -> () },
 }
 
@@ -14,6 +21,7 @@ export type GameEventController = {
 }
 
 local KIND_OFFLINE_REWARD = "offlineReward"
+local KIND_OPEN_NEST = "openNest"
 
 local GameEventController = {}
 
@@ -38,6 +46,14 @@ function GameEventController.new(deps: Dependencies): GameEventController
 			end
 			deps.OfflineReward:Show({ coins = coins, seconds = math.max(0, seconds) })
 			return true
+		end
+		if event.kind == KIND_OPEN_NEST then
+			local nestId = event.payload.nestId
+			-- Ninho que nao existe na ilha nao abre painel; o painel tambem trata ids ruins sem quebrar.
+			if type(nestId) ~= "string" or table.find(Island.NestIds, nestId) == nil then
+				return false
+			end
+			return deps.Navigation:Open(NavigationController.ScreenIds.NestPanel, { nestId = nestId })
 		end
 		return false
 	end
