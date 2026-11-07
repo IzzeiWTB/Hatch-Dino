@@ -45,4 +45,38 @@ return function(T, Harness)
 	T.test("strings: mensagem de em breve aceita o nome da tela", function()
 		T.eq(string.format(Strings.Hud.ComingSoon, "Shop"), "Shop is coming soon!")
 	end)
+
+	T.test("strings: ovos, alimento e elementos tem nome para tudo que a Config define", function()
+		local Eggs = sandbox.require("ReplicatedStorage/Shared/Config/Eggs")
+		local Food = sandbox.require("ReplicatedStorage/Shared/Config/Food")
+		local Elements = sandbox.require("ReplicatedStorage/Shared/Config/Elements")
+		for _, egg in Eggs.List do
+			T.ok(Strings.EggNames[egg.id], `sem nome para o ovo {egg.id}`)
+		end
+		for id in Food.Items do
+			T.ok(Strings.FoodNames[id], `sem nome para o alimento {id}`)
+		end
+		for _, element in Elements.Order do
+			T.ok(Strings.Elements[element], `sem nome para o elemento {element}`)
+		end
+		T.ok(Strings.Elements.None)
+	end)
+
+	T.test("strings: mensagens de expulsao do servidor", function()
+		for _, key in { "Locked", "LoadFailed", "Refused", "LostLock" } do
+			T.ok(type(Strings.Kick[key]) == "string" and Strings.Kick[key] ~= "", `Kick.{key}`)
+		end
+	end)
+
+	T.test("strings: textos das telas existem e os formatos aceitam os argumentos usados", function()
+		T.eq(string.format(Strings.Hatch.Slot, 2), "Slot 2")
+		T.eq(string.format(Strings.Hatch.ChancesTitle, "Basic Egg"), "Basic Egg chances")
+		T.eq(string.format(Strings.Common.Price, "100"), "100 Coins")
+		T.eq(string.format(Strings.Common.Level, 3), "Lv 3")
+		T.eq(string.format(Strings.Nest.Unlock, "500"), "Unlock for 500 Coins")
+		T.eq(string.format(Strings.Shop.BuyMany, 10), "Buy x10")
+		T.eq(string.format(Strings.Inventory.CountFiltered, 1, 3), "1 of 3 dinos")
+		T.eq(string.format(Strings.OfflineReward.Away, "1h 00m"), "You were away for 1h 00m")
+		T.ok(Strings.Screens.NestPanel)
+	end)
 end
