@@ -11,6 +11,7 @@ local Client = UI.Parent
 
 local Strings = require(ReplicatedStorage.Shared.Config.Strings)
 local Selectors = require(Client.Core.Selectors)
+local Ticker = require(Client.Core.Ticker)
 local NavigationController = require(Client.Controllers.NavigationController)
 local Button = require(UI.Components.Button)
 local Create = require(UI.Components.Create)
@@ -54,7 +55,6 @@ local Hud = {}
 function Hud.new(deps: Dependencies): Hud
 	Create.checkProps("Hud", deps, VALID_PROPS)
 	local store = deps.Store
-	local alive = true
 
 	local root: Frame = Create.new("Frame", {
 		Name = "Hud",
@@ -159,20 +159,13 @@ function Hud.new(deps: Dependencies): Hud
 	refreshBadge()
 
 	-- Ovos ficam prontos com o passar do tempo, sem nenhum patch do servidor: reavalia uma vez por segundo.
-	task.spawn(function()
-		while alive do
-			task.wait(1)
-			if alive then
-				refreshBadge()
-			end
-		end
-	end)
+	local stopTicker = Ticker.every(1, refreshBadge)
 
 	local self = {} :: Hud
 	self.Instance = root
 
 	function self.Destroy(_)
-		alive = false
+		stopTicker()
 		walletConnection:Disconnect()
 		eggsConnection:Disconnect()
 		for _, button in buttons do

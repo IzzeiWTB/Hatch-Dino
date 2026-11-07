@@ -28,6 +28,7 @@ export type Modal = {
 	Open: (self: Modal) -> (),
 	Close: (self: Modal) -> (),
 	IsOpen: (self: Modal) -> boolean,
+	SetTitle: (self: Modal, title: string) -> (),
 	Destroy: (self: Modal) -> (),
 }
 
@@ -124,6 +125,10 @@ function Modal.new(props: Props): Modal
 
 	function self.IsOpen(_)
 		return open
+	end
+
+	function self.SetTitle(_, title: string)
+		panel:SetTitle(title)
 	end
 
 	function self.Destroy(_)

@@ -13,12 +13,15 @@ local Rarity = require(UI.Theme.Rarity)
 local Spacing = require(UI.Theme.Spacing)
 local Typography = require(UI.Theme.Typography)
 local Create = require(script.Parent.Create)
+local ModelView = require(script.Parent.ModelView)
 
 export type Props = {
 	Title: string,
 	Subtitle: string?,
 	Rarity: Types.Rarity?,
 	Image: string?, -- rbxassetid://...
+	-- Mostra o modelo 3D desta especie no lugar da imagem (DinoModelFactory, parado).
+	SpeciesId: string?,
 	Size: UDim2?,
 	LayoutOrder: number?,
 	OnClick: (() -> ())?,
@@ -38,7 +41,8 @@ export type Card = {
 
 local BANNER_HEIGHT = 30
 
-local VALID_PROPS = { "Title", "Subtitle", "Rarity", "Image", "Size", "LayoutOrder", "OnClick", "Name", "Parent" }
+local VALID_PROPS =
+	{ "Title", "Subtitle", "Rarity", "Image", "SpeciesId", "Size", "LayoutOrder", "OnClick", "Name", "Parent" }
 
 local Card = {}
 
@@ -66,7 +70,17 @@ function Card.new(props: Props): Card
 	})
 
 	local portrait: GuiObject
-	if props.Image and props.Image ~= "" then
+	local modelView: ModelView.ModelView? = nil
+	if props.SpeciesId then
+		local view = ModelView.new({
+			Name = "Portrait",
+			SpeciesId = props.SpeciesId,
+			Size = UDim2.new(1, 0, 1, -(BANNER_HEIGHT + 58)),
+			Position = UDim2.fromOffset(0, BANNER_HEIGHT),
+		})
+		modelView = view
+		portrait = view.Instance
+	elseif props.Image and props.Image ~= "" then
 		portrait = Create.new("ImageLabel", {
 			Name = "Portrait",
 			Image = props.Image,
@@ -185,6 +199,10 @@ function Card.new(props: Props): Card
 
 	function self.Destroy(_)
 		connection:Disconnect()
+		local view = modelView
+		if view then
+			view:Destroy()
+		end
 		root:Destroy()
 	end
 
