@@ -325,6 +325,18 @@ BattleResult = {
 - **Offline:** na carga, `ProductionService` paga o que estava acumulado até `meta.lastSeenAt`, com o teto normal e a 100%, soma o período fora a 50%, credita tudo por `Grant` com `grantId = offline:<lastSeenAt>` e avança `lastCollectedAt`. Sair sem coletar nunca perde Coins. O crédito acontece na carga, mas `GameEvent { kind = "offlineReward", payload = { coins, seconds } }` só é enviado depois do primeiro `StateSnapshot` daquele jogador, para o cliente já estar escutando. Relógio voltando para trás rende 0, nunca valor negativo.
 - **Handlers:** entre validar e alterar dados não pode haver `yield`. `RequestSave` vem depois da alteração. O save final da saída espera a ação em andamento do jogador.
 
+### Etapa 4: alimentação, evolução, upgrades e save completo
+
+**Critério de pronto:** o jogador alimenta um dinossauro com Food e vê XP, nível e animação de level up; compra upgrades e vê o efeito em produção, incubadoras e na ilha; sai e volta com tudo salvo no DataStore real.
+
+- **Alimentar:** `FoodService` trata `FeedDino { dinoId, foodId, qty }`. Valida posse, tipo em `Config/Food`, `IN_BATTLE`, `MAX_LEVEL` e `INSUFFICIENT_FOOD`. Cobra só as unidades que cabem até o nível máximo: Food que não vira XP não é consumido. `ActionResult.data` traz `{ fed, level, xp, levelsGained }`.
+- **Mudança de taxa paga antes:** o acúmulo usa a taxa atual, então toda mudança de taxa de um ninho chama `ProductionService.Settle` antes de alterar o dado. Vale para nível de dinossauro em ninho e para o upgrade `production`, que liquida todos os ninhos. Sem isso, o jogador acumularia 1 hora e aplicaria a taxa nova retroativamente.
+- **Level up:** `DinoService.LevelUp` gera `GameEvent { kind = "levelUp", payload = { dinoId, level } }`, só para o dono.
+- **Upgrades:** `UpgradeService` trata `BuyUpgrade { upgradeId }`, sempre com Coins e validado no servidor. `Config/Upgrades` é a fonte única e descreve cada item por `kind`: `production` (níveis, grava `upgrades`), `incubator` (grava `island.incubatorSlots`, até `Island.MaxIncubatorSlots`), `expansion` (grava `island.expansions`) e `decoration` (grava `island.decorations`). `Island.Expansions` migra para lá.
+- **Ilha:** expansões e decorações aparecem no mundo na compra e na carga, por `IslandBuilder`. O MVP mantém 6 ninhos: expansão é terreno novo e espaço de construção, não ninho extra.
+- **Interface:** Food abre pelo Dino Details e mostra modelo, barra de XP, nível atual, próximo nível, Food disponível e botão de alimentar. Upgrades ganha um quinto atalho no HUD.
+- **Save completo:** um teste monta o perfil máximo, com `MaxDinos`, `MaxStoredEggs`, todos os upgrades e o histórico cheio, e prova que o JSON fica bem abaixo de 4 MB. Sair e voltar no DataStore real é verificado pelo usuário, com a API ligada.
+
 ## 8. Economia inicial (provisória)
 
 | Recurso | Fontes | Usos |
