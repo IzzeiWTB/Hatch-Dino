@@ -22,6 +22,7 @@ local ScrollList = require(Components.ScrollList)
 local Tabs = require(Components.Tabs)
 local Window = require(Components.Window)
 local Colors = require(UI.Theme.Colors)
+local Spacing = require(UI.Theme.Spacing)
 local Typography = require(UI.Theme.Typography)
 local Format = require(Core.Format)
 local Selectors = require(Core.Selectors)
@@ -229,14 +230,33 @@ function Hatch.new(deps: Dependencies): Hatch
 			order += 1
 			Create.Label({
 				Name = "NoStored",
-				Size = UDim2.new(1, 0, 0, 40),
+				Size = UDim2.new(1, 0, 0, 56),
 				Text = Strings.Hatch.NoStored,
-				Font = Typography.Fonts.Body,
+				TextWrapped = true,
+				Font = Typography.Fonts.Strong,
 				TextSize = Typography.Sizes.Caption,
-				TextColor3 = Colors.TextMuted,
+				TextColor3 = Colors.Text,
 				TextXAlignment = Enum.TextXAlignment.Left,
 				LayoutOrder = order,
 				Parent = incubatorList.Instance,
+			})
+			-- Proximo passo claro: um botao que leva direto a aba de compra.
+			order += 1
+			local goBuy = Button.new({
+				Name = "GoBuy",
+				Text = Strings.Hatch.GoBuy,
+				Variant = "secondary",
+				Size = UDim2.new(1, -Spacing.Space.SM, 0, BUTTON_HEIGHT),
+				LayoutOrder = order,
+				Parent = incubatorList.Instance,
+				OnClick = function()
+					tabs:Select(TAB_BUY)
+				end,
+			})
+			table.insert(built, {
+				destroy = function()
+					goBuy:Destroy()
+				end,
 			})
 		end
 		for _, egg in stored do

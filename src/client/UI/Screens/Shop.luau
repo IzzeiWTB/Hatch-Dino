@@ -80,6 +80,29 @@ function Shop.new(deps: Dependencies): Shop
 		Parent = tabs:GetContent(TAB_EGGS),
 	})
 
+	-- Sem estado do servidor ainda, a loja mostra "carregando" por cima, nunca uma lista que pareca definitiva.
+	local loading: Frame = Create.new("Frame", {
+		Name = "Loading",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundColor3 = Colors.Panel,
+		BorderSizePixel = 0,
+		ZIndex = 5,
+		Visible = store:GetState() == nil,
+		Parent = window.Content,
+	}, {
+		Create.Label({
+			Size = UDim2.fromScale(1, 1),
+			Text = Strings.Shop.Loading,
+			Font = Typography.Fonts.Heading,
+			TextSize = Typography.Sizes.Body,
+			TextColor3 = Colors.TextMuted,
+			ZIndex = 6,
+		}),
+	})
+	local readyConnection = store.Ready:Connect(function()
+		loading.Visible = false
+	end)
+
 	local foodList = ScrollList.new({ Name = "FoodList", Parent = tabs:GetContent(TAB_FOOD) })
 	local foodRows: { ListRow.ListRow } = {}
 	local foodButtons: { { button: Button.Button, price: number } } = {}
@@ -154,6 +177,7 @@ function Shop.new(deps: Dependencies): Shop
 	self.Instance = window.Instance
 
 	function self.Show(_, _args: any?)
+		loading.Visible = store:GetState() == nil
 		refreshAffordable()
 		eggs:Refresh()
 		window:Show()
@@ -165,6 +189,7 @@ function Shop.new(deps: Dependencies): Shop
 
 	function self.Destroy(_)
 		walletConnection:Disconnect()
+		readyConnection:Disconnect()
 		for _, entry in foodButtons do
 			entry.button:Destroy()
 		end
