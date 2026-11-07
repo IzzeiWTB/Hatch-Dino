@@ -16,16 +16,11 @@ local Store = require(script.Core.Store)
 local NavigationController = require(script.Controllers.NavigationController)
 local Create = require(script.UI.Components.Create)
 local Toast = require(script.UI.Components.Toast)
+local ConnectionNotice = require(script.UI.Screens.ConnectionNotice)
 local Mount = require(script.UI.Mount)
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
-
--- O servidor cria a pasta de remotes na inicializacao.
-local remotes = ReplicatedStorage:WaitForChild(RemoteNames.Folder)
-local function remote(name: string): RemoteEvent
-	return remotes:WaitForChild(name) :: RemoteEvent
-end
 
 -- Raiz da interface: ScreenGui > Frame (UIScale) cobrindo a tela inteira.
 local screenGui = Create.new("ScreenGui", {
@@ -48,6 +43,17 @@ Responsive.bind(screenGui, root, uiScale, function()
 	return UserInputService.TouchEnabled
 end)
 
+-- Aviso de conexao antes de esperar qualquer coisa do servidor: se os remotes ou o primeiro estado nao
+-- chegarem em ConnectionNotice.TIMEOUT_SECONDS, o jogador ve que o servidor nao respondeu.
+local notice = ConnectionNotice.new({ Parent = root })
+notice:Start()
+
+-- O servidor cria a pasta de remotes na inicializacao.
+local remotes = ReplicatedStorage:WaitForChild(RemoteNames.Folder)
+local function remote(name: string): RemoteEvent
+	return remotes:WaitForChild(name) :: RemoteEvent
+end
+
 local net = Net.new({
 	actionRequest = remote(RemoteNames.ActionRequest),
 	actionResult = remote(RemoteNames.ActionResult),
@@ -59,6 +65,9 @@ local store = Store.new({
 	end,
 })
 store:Attach(remote(RemoteNames.StateSnapshot), remote(RemoteNames.StatePatch))
+store.Ready:Connect(function()
+	notice:Resolve()
+end)
 
 local navigation = NavigationController.new()
 local toast = Toast.new(root)

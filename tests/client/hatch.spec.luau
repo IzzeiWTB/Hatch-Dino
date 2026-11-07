@@ -525,9 +525,19 @@ return function(T, Harness)
 		f.publish({ eggs = {} })
 		hatch:Show()
 		T.eq(named(hatch.Instance, "Slot1").Subtitle.Text, "Empty slot. Pick an egg below to incubate it.")
-		T.eq(named(hatch.Instance, "NoStored").Text, "No eggs in storage. Buy one in the Buy Eggs tab!")
+		T.eq(
+			named(hatch.Instance, "NoStored").Text,
+			"You have no eggs yet. Buy one in the Buy Eggs tab to get started!"
+		)
 		T.eq(hatch.Instance:FindFirstChild("Egg_e2", true), nil)
+		-- proximo passo claro: o botao leva a aba de compra
+		T.eq(named(hatch.Instance, "GoBuy").Label.Text, "Go to Buy Eggs")
+		T.eq(named(named(hatch.Instance, "Body"), "Incubator").Visible, true)
+		named(hatch.Instance, "GoBuy").Activated:Fire()
+		T.eq(named(named(hatch.Instance, "Body"), "Buy").Visible, true)
+		T.eq(named(named(hatch.Instance, "Body"), "Incubator").Visible, false)
 		f.patch("eggs", f.state().eggs)
+		T.eq(hatch.Instance:FindFirstChild("GoBuy", true), nil, "com ovo guardado nao oferece comprar")
 		T.ok(named(hatch.Instance, "Egg_e2"))
 		hatch.Instance.Panel.Close.Activated:Fire()
 		T.eq(f.navigation.closed, 1)
@@ -547,7 +557,8 @@ return function(T, Harness)
 			Toast = f.toast,
 			Odds = f.odds,
 		})
-		shop:Show() -- carregando: tudo desabilitado
+		shop:Show() -- carregando: tudo desabilitado, com "carregando" por cima
+		T.eq(named(shop.Instance, "Loading").Visible, true)
 		local food = named(shop.Instance, "basic")
 		T.eq(food.Title.Text, "Basic Food")
 		T.eq(food.Subtitle.Text, "Feed your dinos to level them up. Each gives 10 XP.")
@@ -555,6 +566,7 @@ return function(T, Harness)
 		T.eq(#f.requests, 0)
 
 		f.publish()
+		T.eq(named(shop.Instance, "Loading").Visible, false, "o estado chegou")
 		shop:Show()
 		food.Actions.Buy10.Activated:Fire()
 		T.eq(f.last().action, "BuyItem")

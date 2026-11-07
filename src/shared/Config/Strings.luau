@@ -88,6 +88,10 @@ Strings.Screens = {
 	NestPanel = "Nest",
 } :: { [string]: string }
 
+Strings.Connection = {
+	Failed = "Couldn't connect to the game server. Please wait a moment, or leave and rejoin.",
+} :: { [string]: string }
+
 Strings.Hud = {
 	Inventory = "Inventory",
 	Hatch = "Hatch",
@@ -149,7 +153,8 @@ Strings.Hatch = {
 	ChancesTitle = "%s chances",
 	Buy = "Buy",
 	StoredTitle = "Your eggs",
-	NoStored = "No eggs in storage. Buy one in the Buy Eggs tab!",
+	NoStored = "You have no eggs yet. Buy one in the Buy Eggs tab to get started!",
+	GoBuy = "Go to Buy Eggs",
 	IncubationTime = "Incubation: %s",
 	NoSlot = "All incubator slots are busy.",
 	Loading = "Loading your eggs...",
@@ -199,6 +204,7 @@ Strings.DinoDetails = {
 	ChooseNest = "Choose a nest",
 	NoFreeNest = "No free nests. Remove a dino from a nest or unlock a new one.",
 	NotFound = "This dino isn't here anymore.",
+	Loading = "Loading your dino...",
 	Back = "Back",
 } :: { [string]: string }
 

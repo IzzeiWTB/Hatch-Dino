@@ -234,6 +234,8 @@ function DinoDetails.new(deps: Dependencies): DinoDetails
 		picker.Instance.Visible = present and picking
 		bar.Visible = true
 		notFound.Visible = not present
+		-- Sem estado ainda e "carregando", nao "o dino sumiu".
+		notFound.Text = if state == nil then Strings.DinoDetails.Loading else Strings.DinoDetails.NotFound
 		nestButton.Instance.Visible = present
 		if dino == nil or state == nil then
 			local view = model
