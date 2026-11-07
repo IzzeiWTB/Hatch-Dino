@@ -32,7 +32,7 @@ Regras:
 1. **Uma origem para cada dado.** Cada subárvore de `PlayerData` tem um único serviço que escreve nela (seção 3).
 2. **Atributos finais são derivados.** Salvamos as entradas (`level`, `individual`, `mutationId`). HP, ataque, defesa, velocidade e produção vêm de `Stats.derive` e `Production.rate`, em `src/shared/Modules`. Interface, ninhos e batalha usam a mesma função, o que garante que nível altera atributo em todo o jogo.
 3. **Toda ação passa pelo `ActionRouter`.** Serviços não criam `RemoteEvent` próprio. Isso concentra validação, limite de frequência e repetição.
-4. **Toda concessão usa `EconomyService.Grant(player, grantId, rewards)`.** É atômica e única por `grantId`. Vale para batalha, tutorial, ranking e futuros Developer Products.
+4. **Recompensa de evento único usa `EconomyService.Grant(player, grantId, rewards)`.** É atômica e única por `grantId`. Vale para batalha, tutorial, ranking, offline e futuros Developer Products. A coleta de ninho não usa `Grant`: ela é frequente, encheria o histórico de 256 ids e apagaria os que precisam durar. A coleta usa `EconomyService.Add`, sem `yield`, junto com o avanço de `lastCollectedAt`.
 5. **Sem relógio do cliente.** O servidor usa `os.time()` para dados salvos. O cliente exibe contagens com `workspace:GetServerTimeNow()`.
 6. **Módulos puros separados do Roblox.** Regra de jogo em módulo sem API do motor; serviços injetam as dependências. Isso permite testar fora do Studio.
 7. **`require` por instância** (`require(script.Parent.X)`), compatível com qualquer versão do Roblox e emulado pelo harness de testes.
@@ -184,7 +184,7 @@ Salvamento (GDD §14):
 - Lock expira em 420 s; autosave a cada 180 s com deslocamento aleatório por jogador, seguindo o exemplo da documentação.
 - Falha de leitura **nunca** cria perfil novo por cima do existente. O jogador é removido com mensagem, sem gravar nada.
 - Retry com backoff exponencial, em ordem por chave. Falha de escrita tem resultado desconhecido: a próxima leitura confirma o estado.
-- Salva em saída, em `BindToClose` e em pontos críticos (eclosão, compra de ninho, fim de batalha), respeitando o orçamento de requisições.
+- Salva em saída, em `BindToClose` e em pontos críticos (eclosão, compra, fim de batalha). Pontos críticos usam `DataService.RequestSave(player)`, que nunca cede e agrupa pedidos: no máximo uma escrita por jogador a cada 15 s, com o último pedido gravado ao fim do intervalo. Handler de ação não chama `SaveNow`, porque a resposta não pode esperar o DataStore e um cliente repetindo ações não pode gastar o orçamento do servidor.
 - Migrações em `Data/Migrations`, sequenciais, com teste por versão.
 - `schemaVersion` maior que a versão conhecida pelo servidor: o perfil não é aberto nem gravado, e o jogador é removido com mensagem. Isso impede que um servidor antigo apague dados novos durante uma atualização.
 - No Studio sem acesso às APIs, o adaptador usa memória e avisa no Output. Fora do Studio isso nunca acontece.
@@ -276,7 +276,7 @@ ActionRouter.Register(action, schema, handler)
 ```lua
 DataService.Get(player) -> PlayerData?
 DataService.MarkDirty(player, key)
-DataService.SaveNow(player)
+DataService.RequestSave(player)   -- não cede; agrupa escritas
 DataService.PlayerLoaded: Signal(player, data)
 
 EconomyService.Spend(player, currency, amount, reason) -> boolean
@@ -320,10 +320,10 @@ BattleResult = {
 - **Ilhas:** `IslandService` reserva um slot livre por jogador, gera `Workspace.Islands.Island_<slot>` por código, leva o personagem até lá e libera o slot na saída. O slot nunca é salvo. `Config/Island.MaxIslands` limita os slots e precisa cobrir `Players.MaxPlayers`.
 - **Ninhos no mundo:** cada ninho é um Model com `ProximityPrompt` e os atributos `NestId` e `OwnerUserId`. O painel abre pelo servidor: `NestView` conecta `ProximityPrompt.Triggered`, confirma que `player.UserId` é o dono e envia só a ele `GameEvent { kind = "openNest", payload = { nestId } }`. O cliente não depende de `ProximityPromptService.PromptTriggered`, porque a documentação não garante que esse evento dispare no cliente. A ação continua sendo `AssignNest`, `UnassignNest` ou `CollectNest`, sempre validada contra os dados de quem enviou, então nenhum cliente alcança a ilha de outro.
 - **Modelos:** `src/shared/Visual/DinoModelFactory.build(speciesId) -> Model`, de `ui-ux`, sem API de cliente. O servidor coloca o modelo no ninho, e as telas reutilizam a mesma função em `ViewportFrame`.
-- **Sorteio:** `EggService` sorteia na eclosão, só no servidor, com `individual` entre 0 e `StatFormula.IndividualMax`. `ActionResult.data` de `HatchEgg` traz `{ dinoId, speciesId }`, usado na revelação. A eclosão chama `DataService.SaveNow`.
+- **Sorteio:** `EggService` sorteia na eclosão, só no servidor, com `individual` entre 0 e `StatFormula.IndividualMax`. `ActionResult.data` de `HatchEgg` traz `{ dinoId, speciesId }`, usado na revelação. A eclosão chama `DataService.RequestSave`.
 - **Produção:** nada é somado por tick. O acúmulo de um ninho é `Production.rate × min(now - lastCollectedAt, teto)`, e o cliente exibe a mesma conta a partir de `serverNow`.
-- **Offline:** na carga, `ProductionService` calcula o período desde `meta.lastSeenAt`, credita por `Grant` com `grantId = offline:<lastSeenAt>` e avança `lastCollectedAt`. O crédito acontece na carga, mas `GameEvent { kind = "offlineReward", payload = { coins, seconds } }` só é enviado depois do primeiro `StateSnapshot` daquele jogador, para o cliente já estar escutando. Relógio voltando para trás rende 0, nunca valor negativo.
-- **Handlers:** entre validar e alterar dados não pode haver `yield`. `SaveNow` vem depois da alteração. O save final da saída espera a ação em andamento do jogador.
+- **Offline:** na carga, `ProductionService` paga o que estava acumulado até `meta.lastSeenAt`, com o teto normal e a 100%, soma o período fora a 50%, credita tudo por `Grant` com `grantId = offline:<lastSeenAt>` e avança `lastCollectedAt`. Sair sem coletar nunca perde Coins. O crédito acontece na carga, mas `GameEvent { kind = "offlineReward", payload = { coins, seconds } }` só é enviado depois do primeiro `StateSnapshot` daquele jogador, para o cliente já estar escutando. Relógio voltando para trás rende 0, nunca valor negativo.
+- **Handlers:** entre validar e alterar dados não pode haver `yield`. `RequestSave` vem depois da alteração. O save final da saída espera a ação em andamento do jogador.
 
 ## 8. Economia inicial (provisória)
 
@@ -350,7 +350,7 @@ BattleResult = {
 - **Início:** 150 Coins, 2 ninhos abertos de 6, primeiro ovo grátis no tutorial.
 - **Ninhos 3 a 6:** 500, 2.000, 8.000 e 30.000 Coins.
 - **Acúmulo por ninho:** até 1 hora de produção, até a coleta.
-- **Offline:** 50% da taxa, teto de 8 horas, creditado na carga junto com a atualização de `lastCollectedAt`. Como crédito e horário estão no mesmo registro, não há pagamento duplo.
+- **Offline:** 50% da taxa, teto de 8 horas, creditado na carga junto com o acumulado até a saída e a atualização de `lastCollectedAt`. Como crédito e horário estão no mesmo registro, não há pagamento duplo.
 - **XP para subir do nível `n`:** `20 + 15(n-1) + 5(n-1)(n-2)/2`, que gera 20, 35, 55, 80 como no GDD.
 - **Nível máximo:** 30. Cada nível dá +4% de produção.
 - **Food:** 5 Coins cada, 10 XP por unidade.
