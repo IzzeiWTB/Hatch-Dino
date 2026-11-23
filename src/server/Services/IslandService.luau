@@ -40,6 +40,10 @@ local islandsFolder: Instance? = nil
 local modelBuilder: NestView.ModelBuilder? = nil
 local nestTexts: NestView.Options? = nil
 local remotes: { [string]: RemoteEvent } = {}
+local waitingQueue: { Player } = {}
+local WAIT_RETRY_INTERVAL = 5 -- seconds between retries for queued players
+local MAX_WAIT_RETRIES = 12 -- give up after ~60s
+local waitTimers: { [Player]: thread } = {}
 
 -- Mundo -------------------------------------------------------------------------------------------------
 
@@ -139,6 +143,12 @@ local function release(player: Player)
 		entry.connection:Disconnect()
 	end
 	entry.built.model:Destroy()
+	-- Cancel any pending island-assignment timer.
+	local timer = waitTimers[player]
+	if timer ~= nil then
+		task.cancel(timer)
+		waitTimers[player] = nil
+	end
 end
 
 -- Avisa so o dono para abrir o painel do ninho.
@@ -155,9 +165,43 @@ local function onLoaded(player: Player, data: Types.PlayerData)
 	end
 	local slot = reserveSlot(player)
 	if slot == nil then
-		warn(`IslandService: no free island for {player.UserId}`)
+		-- No free slot: queue the player and retry periodically.
+		local retries = 0
+		waitTimers[player] = task.delay(WAIT_RETRY_INTERVAL, function()
+			waitTimers[player] = nil
+			if entries[player] ~= nil then
+				return -- already assigned
+			end
+			local data = DataService.Get(player)
+			if data == nil then
+				return -- player left while waiting
+			end
+			local newSlot = reserveSlot(player)
+			if newSlot == nil then
+				retries += 1
+				if retries >= MAX_WAIT_RETRIES then
+					warn(`IslandService: player {player.UserId} timed out waiting for island slot`)
+					return
+				end
+				waitTimers[player] = task.delay(WAIT_RETRY_INTERVAL, function()
+					waitTimers[player] = nil
+					if entries[player] == nil then
+						local data = DataService.Get(player)
+						if data ~= nil then
+							onLoaded(player, data :: Types.PlayerData)
+						end
+					end
+				end)
+			else
+				finishLoad(player, data, newSlot)
+			end
+		end)
 		return
 	end
+	finishLoad(player, data, slot)
+end
+
+local function finishLoad(player: Player, data: Types.PlayerData, slot: number)
 	local unlocked: { [string]: boolean } = {}
 	for nestId, nest in data.island.nests do
 		unlocked[nestId] = nest.unlocked

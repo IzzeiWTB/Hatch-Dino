@@ -36,6 +36,7 @@ export type Card = {
 	SetSubtitle: (self: Card, text: string) -> (),
 	SetBadge: (self: Card, text: string?) -> (),
 	SetSelected: (self: Card, selected: boolean) -> (),
+	SetFavorite: (self: Card, favorite: boolean) -> (),
 	Destroy: (self: Card) -> (),
 }
 
@@ -169,6 +170,8 @@ function Card.new(props: Props): Card
 	local self = {} :: Card
 	self.Instance = root
 
+	local favoriteStar: TextLabel? = nil
+
 	function self.SetRarity(_, rarity: Types.Rarity)
 		local newStyle = Rarity.get(rarity)
 		banner.BackgroundColor3 = newStyle.color
@@ -195,6 +198,28 @@ function Card.new(props: Props): Card
 	function self.SetSelected(_, selected: boolean)
 		stroke.Thickness = if selected then Spacing.Stroke.Thick + 3 else Spacing.Stroke.Thick
 		root.BackgroundColor3 = if selected then Colors.PanelAlt else Colors.Panel
+	end
+
+	function self.SetFavorite(_, favorite: boolean)
+		if favorite and not favoriteStar then
+			favoriteStar = Create.Label({
+				Name = "FavoriteStar",
+				Size = UDim2.fromOffset(28, 28),
+				Position = UDim2.new(0, Spacing.Space.XS, 0, Spacing.Space.XS),
+				Text = "\u{2605}", -- estrela preenchida
+				Font = Typography.Fonts.Heading,
+				TextSize = 20,
+				TextColor3 = Colors.Primary,
+				BackgroundTransparency = 0.7,
+				BackgroundColor3 = Colors.Background,
+				ZIndex = 10,
+				Parent = root,
+			})
+			Create.new("UICorner", { CornerRadius = UDim.new(0, Spacing.Radius.SM), Parent = favoriteStar })
+		elseif not favorite and favoriteStar then
+			favoriteStar:Destroy()
+			favoriteStar = nil
+		end
 	end
 
 	function self.Destroy(_)

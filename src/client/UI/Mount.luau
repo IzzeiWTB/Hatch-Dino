@@ -14,6 +14,7 @@ local GameEventController = require(Client.Controllers.GameEventController)
 local NavigationController = require(Client.Controllers.NavigationController)
 local Create = require(UI.Components.Create)
 local DinoDetails = require(UI.Screens.DinoDetails)
+local Fusion = require(UI.Screens.Fusion)
 local Hatch = require(UI.Screens.Hatch)
 local HatchReveal = require(UI.Screens.HatchReveal)
 local Hud = require(UI.Screens.Hud)
@@ -22,6 +23,7 @@ local NestPanel = require(UI.Screens.NestPanel)
 local OddsPopup = require(UI.Screens.OddsPopup)
 local OfflineReward = require(UI.Screens.OfflineReward)
 local Shop = require(UI.Screens.Shop)
+local Upgrades = require(UI.Screens.Upgrades)
 
 export type Dependencies = {
 	Root: Instance,
@@ -71,14 +73,20 @@ function Mount.new(deps: Dependencies): Mount
 		GetServerTime = deps.GetServerTime,
 	})
 
-	local inventory = Inventory.new({ Parent = root, Store = store, Navigation = navigation })
-	local dinoDetails = DinoDetails.new({ Parent = root, Store = store, Net = net, Navigation = navigation })
+	local offlineReward = OfflineReward.new({ Parent = root })
+	local gameEventController = GameEventController.new({ GameEvent = deps.GameEvent, OfflineReward = offlineReward, Navigation = navigation, Toast = toast })
+
+	local inventory = Inventory.new({ Parent = root, Store = store, Navigation = navigation, GameEvent = gameEventController })
+
+	local dinoDetails = DinoDetails.new({ Parent = root, Store = store, Net = net, Navigation = navigation, GameEvent = gameEventController })
+	local fusion = Fusion.new({ Parent = root, Store = store, Net = net, Navigation = navigation, GameEvent = gameEventController })
 	local nestPanel = NestPanel.new({
 		Parent = root,
 		Store = store,
 		Net = net,
 		Navigation = navigation,
 		GetServerTime = deps.GetServerTime,
+		GameEvent = gameEventController,
 	})
 	local odds = OddsPopup.new({ Parent = root })
 	local reveal = HatchReveal.new({
@@ -103,14 +111,14 @@ function Mount.new(deps: Dependencies): Mount
 	})
 	local shop =
 		Shop.new({ Parent = root, Store = store, Net = net, Navigation = navigation, Toast = toast, Odds = odds })
+	local upgrades = Upgrades.new({ Parent = root, Store = store, Net = net, Navigation = navigation, Toast = toast, GameEvent = gameEventController })
 	navigation:Register(ScreenIds.Inventory, inventory)
 	navigation:Register(ScreenIds.DinoDetails, dinoDetails)
+	navigation:Register(ScreenIds.Fusion, fusion)
 	navigation:Register(ScreenIds.NestPanel, nestPanel)
 	navigation:Register(ScreenIds.Hatch, hatch)
 	navigation:Register(ScreenIds.Shop, shop)
-
-	local offlineReward = OfflineReward.new({ Parent = root })
-	GameEventController.new({ GameEvent = deps.GameEvent, OfflineReward = offlineReward, Navigation = navigation })
+	navigation:Register(ScreenIds.Upgrades, upgrades)
 
 	return { Hud = hud, Reveal = reveal, OfflineReward = offlineReward }
 end

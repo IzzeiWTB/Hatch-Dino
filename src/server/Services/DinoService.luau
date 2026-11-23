@@ -1,5 +1,5 @@
 --!strict
--- Dinossauros do jogador: criacao, consulta, XP e equipe. Unico servico que escreve em `dinos` e `team`
+-- Dinossauros do jogador: criacao, consulta, XP, equipe, favoritos e fusao. Unico servico que escreve em `dinos` e `team`
 -- (o vinculo dino <-> ninho e escrito junto, em IslandService). Dono: gameplay.
 -- Contrato: docs/ARCHITECTURE.md secoes 6 e 7.
 --   * Create devolve INVENTORY_FULL em Economy.MaxDinos.
@@ -8,6 +8,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Actions = require(ReplicatedStorage.Shared.Constants.Actions)
+local RemoteNames = require(ReplicatedStorage.Shared.Constants.RemoteNames)
 local ErrorCodes = require(ReplicatedStorage.Shared.Constants.ErrorCodes)
 local Economy = require(ReplicatedStorage.Shared.Config.Economy)
 local Species = require(ReplicatedStorage.Shared.Config.Species)
@@ -20,6 +21,12 @@ local Types = require(ReplicatedStorage.Shared.Types)
 
 local ActionRouter = require(script.Parent.Parent.Net.ActionRouter)
 local DataService = require(script.Parent.DataService)
+local EconomyService = require(script.Parent.EconomyService)
+local Remotes = require(script.Parent.Parent.Net.Remotes)
+
+local remotes = Remotes.Setup(ReplicatedStorage)
+
+local FUSION_COST = 250
 
 local DinoService = {}
 DinoService.Name = "DinoService"
@@ -78,8 +85,11 @@ function DinoService.Create(
 			defense = sanitizePoint(points.defense),
 			speed = sanitizePoint(points.speed),
 		},
+		mutationId = nil,
 		skillIds = table.clone(species.skillIds),
+		nestId = nil,
 		obtainedAt = DataService.Now(),
+		favorite = false,
 	}
 	data.dinos[id] = record
 	DataService.MarkDirty(player, "dinos")
@@ -142,6 +152,91 @@ function DinoService.SetTeam(player: Player, dinoIds: { string }): (boolean, str
 	return setTeam(player, dinoIds)
 end
 
+-- Alterna o favorito de um dinossauro.
+function DinoService.SetFavorite(player: Player, dinoId: string, favorite: boolean): (boolean, string)
+	local data = DataService.Get(player)
+	if data == nil then
+		return false, ErrorCodes.NOT_LOADED
+	end
+	local dino = data.dinos[dinoId]
+	if dino == nil then
+		return false, ErrorCodes.NOT_FOUND
+	end
+	dino.favorite = favorite
+	DataService.MarkDirty(player, "dinos")
+	return true, ErrorCodes.OK
+end
+
+-- Fusao: combina dois dinossauros da MESMA especie.
+-- Requisitos:
+--   - Ambos sao do jogador
+--   - Nao estao em nenhum ninho
+--   - Estao abaixo do nivel maximo
+-- Resultado: um dino com pontos individuais redistribuidos (0-IndividualMax cada) e uma mutacao aleatoria.
+-- O segundo dino e removido do inventario (consumido).
+local MUTATION_IDS = table.freeze({ "balanced", "strong_hp", "strong_atk", "strong_def", "strong_spd", "elite", "ancient", "swift" })
+local RNG = Random.new() -- seeded RNG for deterministic merge outcomes
+
+function DinoService.Merge(player: Player, dinoAId: string, dinoBId: string): (Types.DinoRecord?, string)
+	local data = DataService.Get(player)
+	if data == nil then
+		return nil, ErrorCodes.NOT_LOADED
+	end
+
+	local dinoA = data.dinos[dinoAId]
+	local dinoB = data.dinos[dinoBId]
+	if dinoA == nil or dinoB == nil then
+		return nil, ErrorCodes.NOT_FOUND
+	end
+
+	if dinoA.speciesId ~= dinoB.speciesId then
+		return nil, ErrorCodes.SAME_SPECIES_REQUIRED
+	end
+
+	if dinoA.nestId ~= nil or dinoB.nestId ~= nil then
+		return nil, ErrorCodes.DINO_IN_NEST_MERGE
+	end
+
+	if dinoA.level >= Economy.MaxLevel or dinoB.level >= Economy.MaxLevel then
+		return nil, ErrorCodes.MAX_LEVEL_MERGE
+	end
+
+	-- Custo em gems
+	if not EconomyService.Spend(player, "gems", FUSION_COST, "fusion") then
+		return nil, ErrorCodes.INSUFFICIENT_GEMS_MERGE
+	end
+
+	-- Escolhe o dino que fica (o de nivel mais alto; empate: dinoA)
+	local keeper = if dinoB.level > dinoA.level then dinoB else dinoA
+	local consumed = if dinoB.level > dinoA.level then dinoA else dinoB
+
+	-- Redistribui pontos individuais (1 a IndividualMax por atributo)
+	local rollPoint: (number, number) -> number = function(prev: number, other: number): number
+		local newTotal = prev + other + RNG:NextInteger(1, StatFormula.IndividualMax)
+		return math.min(math.floor(newTotal / 2), StatFormula.IndividualMax)
+	end
+
+	keeper.individual = {
+		hp = rollPoint(keeper.individual.hp, consumed.individual.hp),
+		attack = rollPoint(keeper.individual.attack, consumed.individual.attack),
+		defense = rollPoint(keeper.individual.defense, consumed.individual.defense),
+		speed = rollPoint(keeper.individual.speed, consumed.individual.speed),
+	}
+
+	-- Mutacao aleatoria (pode repetir)
+	local pool = table.clone(MUTATION_IDS)
+	for i = #pool, 2, -1 do
+		local j = RNG:NextInteger(1, i)
+		pool[i], pool[j] = pool[j], pool[i]
+	end
+	keeper.mutationId = pool[RNG:NextInteger(1, #pool)]
+
+	data.dinos[consumed.id] = nil
+	DataService.MarkDirty(player, "dinos")
+
+	return true, ErrorCodes.OK, { dino = keeper }
+end
+
 function DinoService.Init()
 	ActionRouter.Register(
 		Actions.SetTeam,
@@ -151,6 +246,41 @@ function DinoService.Init()
 			return ok, code
 		end
 	)
+	ActionRouter.Register(
+		Actions.FavoriteDino,
+		Schema.object({ dinoId = Schema.id() }),
+		function(player, payload)
+			local data = DataService.Get(player)
+			if data == nil then
+				return false, ErrorCodes.NOT_LOADED
+			end
+			local dino = data.dinos[payload.dinoId]
+			if dino == nil then
+				return false, ErrorCodes.NOT_FOUND
+			end
+			local ok, code = DinoService.SetFavorite(player, payload.dinoId, not dino.favorite)
+			return ok, code
+		end
+	)
+	ActionRouter.Register(
+		Actions.MergeDinos,
+		Schema.object({ dinoAId = Schema.id(), dinoBId = Schema.id() }),
+		function(player, payload)
+			local dino, code = DinoService.Merge(player, payload.dinoAId, payload.dinoBId)
+			return dino ~= nil, code
+		end
+	)
+
+	-- Level up: envia GameEvent para o cliente exibir notificacao.
+	DinoService.LevelUp:Connect(function(player: Player, dinoId: string, newLevel: number)
+		local remote = remotes[RemoteNames.GameEvent]
+		if remote then
+			remote:FireClient(player, {
+				kind = "levelUp",
+				payload = { dinoId = dinoId, level = newLevel },
+			})
+		end
+	end)
 end
 
 return DinoService

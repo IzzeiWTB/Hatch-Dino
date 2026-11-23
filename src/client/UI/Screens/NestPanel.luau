@@ -27,6 +27,7 @@ local Window = require(Components.Window)
 local Colors = require(UI.Theme.Colors)
 local Spacing = require(UI.Theme.Spacing)
 local Typography = require(UI.Theme.Typography)
+local Tween = require(Core.Tween)
 local DinoList = require(Core.DinoList)
 local Format = require(Core.Format)
 local Ticker = require(Core.Ticker)
@@ -37,6 +38,7 @@ export type Dependencies = {
 	Net: any, -- Core/Net
 	Navigation: any, -- Controllers/NavigationController
 	GetServerTime: () -> number,
+	GameEvent: any, -- Controllers/GameEventController (para reagir a eventos)
 }
 
 export type NestPanel = {
@@ -46,7 +48,7 @@ export type NestPanel = {
 	Destroy: (self: NestPanel) -> (),
 }
 
-local VALID_PROPS = { "Parent", "Store", "Net", "Navigation", "GetServerTime" }
+local VALID_PROPS = { "Parent", "Store", "Net", "Navigation", "GetServerTime", "GameEvent" }
 local BUTTON_HEIGHT = Spacing.TouchMin
 local MAX_CHOICES = 40
 
@@ -73,6 +75,7 @@ function NestPanel.new(deps: Dependencies): NestPanel
 	local store = deps.Store
 	local shown = false
 	local nestId: string? = nil
+	local nestDinoId: string? = nil -- dinoId atual do ninho aberto (para reacao a levelUp)
 	local choiceItems: { { destroy: () -> () } } = {}
 	local model: ModelView.ModelView? = nil
 	local modelSpecies: string? = nil
@@ -323,6 +326,7 @@ function NestPanel.new(deps: Dependencies): NestPanel
 		end
 
 		local dino = if record.dinoId then state.dinos[record.dinoId] else nil
+		nestDinoId = record.dinoId
 		if dino then
 			showOnly(occupied)
 			local entry = DinoList.entry(state, dino)
@@ -432,6 +436,12 @@ function NestPanel.new(deps: Dependencies): NestPanel
 		store.Ready:Connect(function()
 			if shown then
 				refresh()
+			end
+		end),
+		-- Reage a level up: pulsa o traitLabel se o dino do ninho subir.
+		deps.GameEvent.GameEvent:Connect(function(event: any)
+			if shown and event.kind == "levelUp" and event.payload.dinoId == nestDinoId then
+				Tween.pop(traitLabel, 1.15)
 			end
 		end),
 	}

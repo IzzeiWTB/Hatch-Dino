@@ -23,10 +23,11 @@ export type Entry = {
 	nestId: string?,
 	-- Coins por segundo (0 para especie desconhecida).
 	rate: number,
+	favorite: boolean,
 	dino: Types.DinoRecord,
 }
 
-export type Filter = { rarity: string?, element: string? }
+export type Filter = { rarity: string?, element: string?, favoritesOnly: boolean?, search: string? }
 
 local DinoList = {}
 
@@ -57,6 +58,7 @@ function DinoList.entry(state: PublicState, dino: Types.DinoRecord): Entry
 		xp = dino.xp,
 		nestId = dino.nestId,
 		rate = rate,
+		favorite = dino.favorite,
 		dino = dino,
 	}
 end
@@ -79,13 +81,16 @@ function DinoList.build(state: PublicState?): { Entry }
 	return list
 end
 
--- Filtro por raridade e/ou elemento; nil significa "todos".
+-- Filtro por raridade, elemento, favoritos e busca por nome.
 function DinoList.filter(entries: { Entry }, filter: Filter): { Entry }
 	local result = {}
+	local query = if filter.search and #filter.search > 1 then string.lower(filter.search) else nil
 	for _, entry in entries do
 		if
 			(filter.rarity == nil or entry.rarity == filter.rarity)
 			and (filter.element == nil or entry.element == filter.element)
+			and (filter.favoritesOnly == nil or filter.favoritesOnly == false or entry.favorite)
+			and (query == nil or string.find(string.lower(entry.name), query, 1, true) ~= nil)
 		then
 			table.insert(result, entry)
 		end
@@ -113,6 +118,46 @@ function DinoList.sortByLevel(entries: { Entry }, descending: boolean): { Entry 
 		return a.id < b.id
 	end)
 	return result
+end
+
+function DinoList.sortByName(entries: { Entry }): { Entry }
+	local result = table.clone(entries)
+	table.sort(result, function(a, b)
+		if a.name ~= b.name then
+			return a.name < b.name
+		end
+		return a.id < b.id
+	end)
+	return result
+end
+
+function DinoList.sortByProduction(entries: { Entry }, descending: boolean): { Entry }
+	local result = table.clone(entries)
+	table.sort(result, function(a, b)
+		if a.rate ~= b.rate then
+			if descending then
+				return a.rate > b.rate
+			end
+			return a.rate < b.rate
+		end
+		return a.id < b.id
+	end)
+	return result
+end
+
+-- Conta quantas especies distintas o jogador possui (para a tela de colecao).
+function DinoList.collectionCount(state: PublicState): { total: number, owned: number }
+	local total = 0
+	local owned: { [string]: boolean } = {}
+	for _, dino in state.dinos do
+		owned[dino.speciesId] = true
+		total += 1
+	end
+	local speciesTotal = 0
+	for _ in Species.ById do
+		speciesTotal += 1
+	end
+	return { total = speciesTotal, owned = #table.create(#owned, nil) }
 end
 
 return DinoList

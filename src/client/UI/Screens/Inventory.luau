@@ -1,6 +1,7 @@
 --!strict
--- Inventario: grade de dinossauros com filtro por raridade e elemento, ordenacao por nivel e selecao.
+-- Inventario: grade de dinossauros com filtros por raridade, elemento e favoritos, ordenacao e selecao.
 -- Selecionar um cartao habilita o botao Details, que abre a tela Dino Details. So le do Store.
+-- Modo Fusao: quando acessado pela tela de fusao, o inventario permite selecionar dinos para merge.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -8,6 +9,7 @@ local UI = script.Parent.Parent
 local Client = UI.Parent
 local Core = Client.Core
 
+local Actions = require(ReplicatedStorage.Shared.Constants.Actions)
 local Elements = require(ReplicatedStorage.Shared.Config.Elements)
 local Strings = require(ReplicatedStorage.Shared.Config.Strings)
 local Rarity = require(ReplicatedStorage.Shared.Visual.Rarity)
@@ -28,6 +30,7 @@ export type Dependencies = {
 	Parent: Instance,
 	Store: any, -- Core/Store
 	Navigation: any, -- Controllers/NavigationController
+	GameEvent: any, -- Controllers/GameEventController
 }
 
 export type Inventory = {
@@ -37,12 +40,8 @@ export type Inventory = {
 	Destroy: (self: Inventory) -> (),
 }
 
-local ALL = "All"
-local PAGE_SIZE = 48
-local CELL = UDim2.fromOffset(140, 176)
-local BAR_HEIGHT = 56
-
-local VALID_PROPS = { "Parent", "Store", "Navigation" }
+local VALID_PROPS = { "Parent", "Store", "Navigation", "GameEvent" }
+local SORT_LEVEL_DESC = "level_desc"
 
 local Inventory = {}
 
@@ -58,9 +57,13 @@ function Inventory.new(deps: Dependencies): Inventory
 	Create.checkProps("Inventory", deps, VALID_PROPS)
 	local store = deps.Store
 	local shown = false
+	local fusionMode = false
+	local fusionSlot: string? = nil -- "A" or "B"
+	local fusionOnSelect: ((string) -> ())? = nil
 	local rarityFilter: string? = nil
 	local elementFilter: string? = nil
-	local sortDescending = true
+	local favoritesOnly = false
+	local sortMode = SORT_LEVEL_DESC
 	local selectedId: string? = nil
 	local limit = PAGE_SIZE
 	local cards: { [string]: Card.Card } = {}
@@ -72,10 +75,29 @@ function Inventory.new(deps: Dependencies): Inventory
 		Name = "InventoryWindow",
 		Parent = deps.Parent,
 		OnUserClose = function()
+			if fusionMode then
+				fusionMode = false
+				fusionSlot = nil
+				fusionOnSelect = nil
+				window:SetTitle(Strings.Screens.Inventory)
+			end
 			deps.Navigation:Close()
 		end,
 	})
 	local content = window.Content
+
+	-- Toggle fusion mode
+	local function setFusionMode(enabled: boolean, slot: string?, onSelect: ((string) -> ())?)
+		fusionMode = enabled
+		fusionSlot = slot
+		fusionOnSelect = onSelect
+		if enabled then
+			local slotName = if slot == "A" then " Slot A" else " Slot B"
+			window:SetTitle(`{Strings.Screens.Fusion}{slotName}`)
+		else
+			window:SetTitle(Strings.Screens.Inventory)
+		end
+	end
 
 	local rarityRow = ChipRow.new({
 		Name = "RarityFilter",
@@ -142,7 +164,7 @@ function Inventory.new(deps: Dependencies): Inventory
 	})
 	local summary = Create.Label({
 		Name = "Summary",
-		Size = UDim2.new(1, -(250 + 180 + Spacing.Space.MD * 2), 1, 0),
+		Size = UDim2.new(1, -(460 + Spacing.Space.MD * 2), 1, 0),
 		Text = "",
 		Font = Typography.Fonts.Strong,
 		TextSize = Typography.Sizes.Caption,
@@ -155,13 +177,39 @@ function Inventory.new(deps: Dependencies): Inventory
 		Text = Strings.Inventory.SortLevelDesc,
 		Variant = "ghost",
 		TextSize = Typography.Sizes.Caption,
-		Size = UDim2.fromOffset(250, BAR_HEIGHT),
-		Position = UDim2.new(1, -(180 + Spacing.Space.MD), 0, 0),
+		Size = UDim2.fromOffset(200, BAR_HEIGHT),
+		Position = UDim2.new(1, -(360 + Spacing.Space.MD), 0, 0),
 		AnchorPoint = Vector2.new(1, 0),
 		Parent = bar,
 		OnClick = function()
-			sortDescending = not sortDescending
+			if sortMode == SORT_LEVEL_DESC then
+				sortMode = SORT_LEVEL_ASC
+			elseif sortMode == SORT_LEVEL_ASC then
+				sortMode = SORT_PRODUCTION_DESC
+			elseif sortMode == SORT_PRODUCTION_DESC then
+				sortMode = SORT_PRODUCTION_ASC
+			elseif sortMode == SORT_PRODUCTION_ASC then
+				sortMode = SORT_RARITY_DESC
+			elseif sortMode == SORT_RARITY_DESC then
+				sortMode = SORT_NAME
+			elseif sortMode == SORT_NAME then
+				sortMode = SORT_FAVORITES
+			else
+				sortMode = SORT_LEVEL_DESC
+			end
 			rebuild()
+		end,
+	})
+	local fusionButton = Button.new({
+		Name = "Fusion",
+		Text = Strings.Common.Fusion,
+		Variant = "info",
+		Size = UDim2.fromOffset(90, BAR_HEIGHT),
+		Position = UDim2.new(1, -(260 + Spacing.Space.MD), 0, 0),
+		AnchorPoint = Vector2.new(1, 0),
+		Parent = bar,
+		OnClick = function()
+			deps.Navigation:Open(NavigationController.ScreenIds.Fusion)
 		end,
 	})
 	local detailsButton = Button.new({
@@ -191,6 +239,40 @@ function Inventory.new(deps: Dependencies): Inventory
 		end
 		extras = {}
 		grid:Clear()
+	end
+
+	local function sortEntries(entries: { DinoList.Entry }): { DinoList.Entry }
+		if sortMode == SORT_LEVEL_DESC then
+			return DinoList.sortByLevel(entries, true)
+		elseif sortMode == SORT_LEVEL_ASC then
+			return DinoList.sortByLevel(entries, false)
+		elseif sortMode == SORT_PRODUCTION_DESC then
+			return DinoList.sortByProduction(entries, true)
+		elseif sortMode == SORT_PRODUCTION_ASC then
+			return DinoList.sortByProduction(entries, false)
+		elseif sortMode == SORT_RARITY_DESC then
+			local result = table.clone(entries)
+			table.sort(result, function(a, b)
+				local rankA, rankB = Rarity.rank(a.rarity), Rarity.rank(b.rarity)
+				if rankA ~= rankB then
+					return rankA > rankB
+				end
+				return a.level > b.level
+			end)
+			return result
+		elseif sortMode == SORT_NAME then
+			return DinoList.sortByName(entries)
+		elseif sortMode == SORT_FAVORITES then
+			local result = table.clone(entries)
+			table.sort(result, function(a, b)
+				if a.favorite ~= b.favorite then
+					return a.favorite
+				end
+				return a.level > b.level
+			end)
+			return result
+		end
+		return entries
 	end
 
 	local function showMessage(text: string?, actionText: string?, action: (() -> ())?)
@@ -226,8 +308,17 @@ function Inventory.new(deps: Dependencies): Inventory
 		else
 			summary.Text = string.format(Strings.Inventory.CountFiltered, visible, total)
 		end
-		sortButton:SetText(if sortDescending then Strings.Inventory.SortLevelDesc else Strings.Inventory.SortLevelAsc)
-		detailsButton:SetEnabled(dino ~= nil)
+		local sortLabels = {
+			[SORT_LEVEL_DESC] = Strings.Inventory.SortLevelDesc,
+			[SORT_LEVEL_ASC] = Strings.Inventory.SortLevelAsc,
+			[SORT_PRODUCTION_DESC] = Strings.Inventory.SortProductionDesc,
+			[SORT_PRODUCTION_ASC] = Strings.Inventory.SortProductionAsc,
+			[SORT_RARITY_DESC] = Strings.Inventory.SortRarity,
+			[SORT_NAME] = Strings.Inventory.SortName,
+			[SORT_FAVORITES] = Strings.Common.FavoriteFilter,
+		}
+		sortButton:SetText(sortLabels[sortMode] or sortMode)
+		detailsButton:SetEnabled(dino ~= nil and not fusionMode)
 	end
 
 	local function choose(id: string)
@@ -261,15 +352,21 @@ function Inventory.new(deps: Dependencies): Inventory
 			refreshSummary(0, 0)
 			return
 		end
-		local filtered = DinoList.sortByLevel(
-			DinoList.filter(all, { rarity = rarityFilter, element = elementFilter }),
-			sortDescending
-		)
+
+		-- Aplicar filtros
+		local filtered = DinoList.filter(all, {
+			rarity = rarityFilter,
+			element = elementFilter,
+			favoritesOnly = favoritesOnly,
+		})
+		filtered = sortEntries(filtered)
+
 		if #filtered == 0 then
 			grid.Instance.Visible = false
 			showMessage(Strings.Inventory.EmptyFilter, Strings.Inventory.ClearFilters, function()
 				rarityFilter = nil
 				elementFilter = nil
+				favoritesOnly = false
 				rarityRow:SetSelected(ALL)
 				elementRow:SetSelected(ALL)
 				rebuild()
@@ -295,9 +392,20 @@ function Inventory.new(deps: Dependencies): Inventory
 				Parent = grid.Instance,
 				OnClick = function()
 					choose(entry.id)
+					if fusionMode and fusionOnSelect then
+						fusionOnSelect(entry.id)
+					end
 				end,
+				OnSecondary = fusionMode
+					? function()
+						if fusionOnSelect and selectedId then
+							fusionOnSelect(selectedId)
+						end
+					end
+					: nil,
 			})
 			card:SetBadge(if entry.nestId then "N" else nil)
+			card:SetFavorite(entry.favorite)
 			card:SetSelected(entry.id == selectedId)
 			cards[entry.id] = card
 		end
@@ -335,19 +443,49 @@ function Inventory.new(deps: Dependencies): Inventory
 				rebuild()
 			end
 		end),
+		-- Reage a level up: atualiza diretamente o card do dino (sem rebuild completo).
+		deps.GameEvent.GameEvent:Connect(function(event: any)
+			if shown and event.kind == "levelUp" then
+				local card = cards[event.payload.dinoId]
+				if card and event.payload.level then
+					local state = store:GetState()
+					local dino = state and state.dinos[event.payload.dinoId]
+					if dino then
+						local info = DinoList.speciesInfo(dino.speciesId)
+						local element = Strings.Elements[dino.speciesId] or "?"
+						card:SetSubtitle(`{string.format(Strings.Common.Level, event.payload.level)} - {element}`)
+					end
+				end
+			end
+		end),
 	}
 
 	local self = {} :: Inventory
 	self.Instance = window.Instance
 
+	-- Called by FusionScreen to enter selection mode
+	function self.EnterFusionMode(_, args: { slot: string, onSelect: (string) -> () })
+		setFusionMode(true, args.slot, args.onSelect)
+		if shown then
+			rebuild()
+		end
+	end
+
 	function self.Show(_, _args: any?)
 		shown = true
+		fusionMode = false
+		fusionSlot = nil
+		fusionOnSelect = nil
+		window:SetTitle(Strings.Screens.Inventory)
 		rebuild()
 		window:Show()
 	end
 
 	function self.Hide(_)
 		shown = false
+		fusionMode = false
+		fusionSlot = nil
+		fusionOnSelect = nil
 		window:Hide()
 	end
 
@@ -361,6 +499,7 @@ function Inventory.new(deps: Dependencies): Inventory
 		elementRow:Destroy()
 		sortButton:Destroy()
 		detailsButton:Destroy()
+		fusionButton:Destroy()
 		window:Destroy()
 	end
 

@@ -1,10 +1,32 @@
 
-.github/skills
-.github/skills/
-
-# Saidas de build e ferramentas locais
+# Roblox Studio files
 *.rbxl
 *.rbxlx
+*.rbxm
 sourcemap.json
+
+# Build output
+.export/
+Export/
+
+# Local tools and config
 .tools/
 .worktrees/
+.claude/settings.local.json
+.claude/projects/*/memory/
+
+# Plugin cache
+Plugin Cache/
+
+# Wally (if used)
+.wally-packages/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# OS
+Thumbs.db
+.DS_Store

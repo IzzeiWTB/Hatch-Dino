@@ -27,6 +27,7 @@ local ScreenIds = table.freeze({
 	Settings = "Settings",
 	-- Painel de um ninho da ilha, aberto pelo ProximityPrompt (nao e um menu do GDD).
 	NestPanel = "NestPanel",
+	Fusion = "Fusion",
 })
 
 local MAX_HISTORY = 8

@@ -18,6 +18,13 @@ local upgrades: { [string]: UpgradeDef } = {
 		costMultiplier = 1.6,
 		effectPerLevel = 0.10,
 	},
+	incubator = {
+		id = "incubator",
+		maxLevel = 2,
+		baseCost = 300,
+		costMultiplier = 2.0,
+		effectPerLevel = 0,
+	},
 }
 
 local Upgrades = {
@@ -31,6 +38,11 @@ function Upgrades.costForNext(upgradeId: string, currentLevel: number): number?
 		return nil
 	end
 	return math.floor(def.baseCost * def.costMultiplier ^ currentLevel + 0.5)
+end
+
+-- Lista de ids em ordem de exibicao.
+function Upgrades.List(): { string }
+	return { "production", "incubator" }
 end
 
 return table.freeze(Upgrades)

@@ -5,6 +5,8 @@ export type Currency = "coins" | "gems" | "food"
 export type Rarity = "Common" | "Rare" | "Epic" | "Legendary"
 export type Element = "Fire" | "Water" | "Nature" | "Earth"
 
+export type FoodItem = { id: string, xp: number, foodCost: number, coinPrice: number }
+
 export type Individual = { hp: number, attack: number, defense: number, speed: number }
 
 export type DinoRecord = {
@@ -18,6 +20,7 @@ export type DinoRecord = {
 	skillIds: { string },
 	nestId: string?,
 	obtainedAt: number,
+	favorite: boolean,
 }
 
 export type EggState = "stored" | "incubating"

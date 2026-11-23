@@ -19,4 +19,8 @@ return table.freeze({
 	ForfeitBattle = "ForfeitBattle",
 	AdvanceTutorial = "AdvanceTutorial",
 	UpdateSettings = "UpdateSettings",
+
+	-- Dinossauros
+	FavoriteDino = "FavoriteDino",
+	MergeDinos = "MergeDinos",
 })

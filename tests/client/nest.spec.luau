@@ -356,6 +356,57 @@ return function(T, Harness)
 		T.eq(#opened, 1)
 	end)
 
+	T.test("gameevents: levelUp mostra toast e dispara o sinal GameEvent", function()
+		local f = setup()
+		local GameEventController = f.load("Controllers/GameEventController")
+		local remote = { OnClientEvent = Harness.newSignal() }
+		local toasts = {}
+		local controller = GameEventController.new({
+			GameEvent = remote,
+			Navigation = Navigation.new(),
+			OfflineReward = { Show = function() end },
+			Toast = {
+				Show = function(_, text, _, __)
+					table.insert(toasts, text)
+				end,
+			},
+		})
+		-- valido
+		remote.OnClientEvent:Fire({
+			kind = "levelUp",
+			payload = { level = 5, dinoId = "abc-123" },
+		})
+		T.eq(#toasts, 1)
+		T.eq(toasts[1], "Level up! Now Lv 5")
+		-- GameEvent signal deve ter sido disparado
+		local signalFired = false
+		controller.GameEvent:Connect(function(event)
+			if event.kind == "levelUp" and event.payload.level == 5 then
+				signalFired = true
+			end
+		end)
+		remote.OnClientEvent:Fire({
+			kind = "levelUp",
+			payload = { level = 6, dinoId = "def-456" },
+		})
+		T.ok(signalFired)
+		-- invalidos
+		local invalid = {
+			{ kind = "levelUp", payload = { level = 0 } },
+			{ kind = "levelUp", payload = { level = -1, dinoId = "x" } },
+			{ kind = "levelUp", payload = { level = 5 } },
+			{ kind = "levelUp", payload = { level = 5, dinoId = 42 } },
+			{ kind = "levelUp", payload = { level = 5 / 0, dinoId = "x" } },
+			{ kind = "levelUp", payload = { level = math.huge, dinoId = "x" } },
+			{ kind = "levelUp" },
+		}
+		for _, event in invalid do
+			T.eq(controller:Handle(event), false)
+		end
+		T.eq(#toasts, 1, "invalidos nao mostram toast")
+		controller:Destroy()
+	end)
+
 	T.test("gameevents: openNest sem a tela registrada nao quebra", function()
 		local f = setup()
 		local GameEventController = f.load("Controllers/GameEventController")

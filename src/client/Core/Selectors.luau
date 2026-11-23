@@ -42,6 +42,14 @@ function Selectors.productionLevel(state: PublicState?): number
 	return state.upgrades.production or 0
 end
 
+-- Nivel da melhoria de incubadora (0 sem melhoria).
+function Selectors.incubatorLevel(state: PublicState?): number
+	if state == nil then
+		return 0
+	end
+	return state.upgrades.incubator or 0
+end
+
 -- Ovos guardados, em ordem estavel (por id).
 function Selectors.storedEggs(state: PublicState?): { Types.EggRecord }
 	local list = {}

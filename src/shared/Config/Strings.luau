@@ -49,6 +49,12 @@ Strings.Errors = {
 	BATTLE_OVER = "The battle is over.",
 
 	TUTORIAL_STEP_INVALID = "That tutorial step isn't available.",
+
+	-- Fusao
+	SAME_SPECIES_REQUIRED = "Both dinos must be the same species.",
+	DINO_IN_NEST_MERGE = "Remove the dino from its nest first.",
+	MAX_LEVEL_MERGE = "Both dinos must be below max level to fuse.",
+	INSUFFICIENT_GEMS_MERGE = "Not enough Gems for fusion.",
 } :: { [string]: string }
 
 -- Codigos gerados no proprio cliente (Core/Net). Nunca vem do servidor.
@@ -86,17 +92,19 @@ Strings.Screens = {
 	Shop = "Shop",
 	Settings = "Settings",
 	NestPanel = "Nest",
+	Fusion = "Fusion",
 } :: { [string]: string }
 
 Strings.Connection = {
 	Failed = "Couldn't connect to the game server. Please wait a moment, or leave and rejoin.",
 } :: { [string]: string }
 
-Strings.Hud = {
+String	.Hud = {
 	Inventory = "Inventory",
 	Hatch = "Hatch",
 	Battle = "Battle",
 	Shop = "Shop",
+	Upgrades = "Upgrades",
 	ComingSoon = "%s is coming soon!",
 	ConnectionLost = "Reconnecting to the server...",
 }
@@ -111,6 +119,33 @@ Strings.Common = {
 	Price = "%s Coins",
 	Level = "Lv %d",
 	PerSecond = "%s Coins/s",
+	Favorited = "Starred!",
+	Unfavorited = "Unstarred.",
+	Favorite = "Star",
+	Unfavorite = "Unstar",
+	Merge = "Merge",
+	Fusion = "Fusion",
+	MergeTwoDinos = "Pick 2 dinos of the same species to fuse them.",
+	MergeSelected = "%d selected",
+	MergePreview = "Fusion preview",
+	MergeCost = "Fusion cost",
+	MergeResult = "Fusion result",
+	FusionReady = "Fuse!",
+	SelectDino = "Select",
+	MergeNotSameSpecies = "Both must be the same species.",
+	MergeOnlyOne = "Pick 2 dinos.",
+	MergeMaxLevel = "Both dinos must be under max level.",
+	Collection = "Collection",
+	CollectionProgress = "%d / %d species",
+	CollectionComplete = "Collection complete!",
+	Mutation = "Mutation",
+	MutationApplied = "Mutation applied!",
+	NoMutation = "No mutation",
+	SortBy = "Sort by",
+	SortName = "Name",
+	SortProduction = "Production",
+	SortRarity = "Rarity",
+	FavoriteFilter = "Favorites",
 }
 
 -- Mensagens de Player:Kick quando os dados nao puderem ser carregados ou protegidos.
@@ -134,6 +169,7 @@ Strings.EggNames = {
 	basic_egg = "Basic Egg",
 	forest_egg = "Forest Egg",
 	volcano_egg = "Volcano Egg",
+	crystal_egg = "Crystal Egg",
 } :: { [string]: string }
 
 Strings.FoodNames = {
@@ -174,6 +210,10 @@ Strings.Inventory = {
 	All = "All",
 	SortLevelDesc = "Level: high to low",
 	SortLevelAsc = "Level: low to high",
+	SortProductionDesc = "Production: high to low",
+	SortProductionAsc = "Production: low to high",
+	SortRarity = "Rarity",
+	SortName = "Name",
 	Count = "%d dinos",
 	CountFiltered = "%d of %d dinos",
 	Empty = "You don't have any dinos yet. Hatch an egg to meet your first one!",
@@ -185,6 +225,7 @@ Strings.Inventory = {
 	Selected = "Selected: %s",
 	ShowMore = "Show more",
 	Loading = "Loading your dinos...",
+	Favorites = "Favorites",
 } :: { [string]: string }
 
 Strings.DinoDetails = {
@@ -235,6 +276,21 @@ Strings.Shop = {
 	Chances = "Chances",
 	Loading = "Loading the shop...",
 	Bought = "Purchased!",
+}
+
+-- Notificacoes disparadas pelo servidor via GameEvent.
+Strings.GameEvents = {
+	LevelUp = "Level up! Now Lv %d",
+} :: { [string]: string }
+
+String	.Upgrades = {
+	Upgrade = "Upgrade",
+	Cost = "%s Coins",
+	Maxed = "Maxed",
+	MaxedDesc = "Fully upgraded!",
+	Loading = "Loading upgrades...",
+	production = "Production",
+	incubator = "Incubator",
 } :: { [string]: string }
 
 Strings.OfflineReward = {

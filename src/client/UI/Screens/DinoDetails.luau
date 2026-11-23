@@ -12,6 +12,7 @@ local Actions = require(ReplicatedStorage.Shared.Constants.Actions)
 local Island = require(ReplicatedStorage.Shared.Config.Island)
 local Strings = require(ReplicatedStorage.Shared.Config.Strings)
 local Economy = require(ReplicatedStorage.Shared.Config.Economy)
+	local StatFormula = require(ReplicatedStorage.Shared.Config.StatFormula)
 local Types = require(ReplicatedStorage.Shared.Types)
 local Xp = require(ReplicatedStorage.Shared.Modules.Xp)
 local Rarity = require(ReplicatedStorage.Shared.Visual.Rarity)
@@ -25,6 +26,7 @@ local Window = require(Components.Window)
 local Colors = require(UI.Theme.Colors)
 local Spacing = require(UI.Theme.Spacing)
 local Typography = require(UI.Theme.Typography)
+local Tween = require(Core.Tween)
 local DinoList = require(Core.DinoList)
 local Format = require(Core.Format)
 local Selectors = require(Core.Selectors)
@@ -34,6 +36,7 @@ export type Dependencies = {
 	Store: any, -- Core/Store
 	Net: any, -- Core/Net
 	Navigation: any, -- Controllers/NavigationController
+	GameEvent: any, -- Controllers/GameEventController (para reagir a eventos)
 }
 
 export type DinoDetails = {
@@ -43,7 +46,7 @@ export type DinoDetails = {
 	Destroy: (self: DinoDetails) -> (),
 }
 
-local VALID_PROPS = { "Parent", "Store", "Net", "Navigation" }
+local VALID_PROPS = { "Parent", "Store", "Net", "Navigation", "GameEvent" }
 local BAR_HEIGHT = Spacing.TouchMin
 local ROW_HEIGHT = 36
 
@@ -54,6 +57,17 @@ local STAT_ROWS = {
 	{ key = "speed", label = Strings.DinoDetails.StatSpeed },
 }
 
+
+local MUTATION_DISPLAY_NAMES = {
+	balanced = "Balanced",
+	strong_hp = "High HP",
+	strong_atk = "High Attack",
+	strong_def = "High Defense",
+	strong_spd = "High Speed",
+	elite = "Elite",
+	ancient = "Ancient",
+	swift = "Swift",
+}
 local DinoDetails = {}
 
 local function textLabel(name: string, parent: Instance, order: number, props: { [string]: any }): TextLabel
@@ -145,6 +159,10 @@ function DinoDetails.new(deps: Dependencies): DinoDetails
 		TextColor3 = Colors.CoinsDark,
 	})
 	local nestLabel = textLabel("NestStatus", info.Instance, 12, { Font = Typography.Fonts.Strong })
+	local mutationLabel = textLabel("Mutation", info.Instance, 13, {
+		Font = Typography.Fonts.Heading,
+		TextColor3 = Colors.Epic,
+	})
 
 	local notFound = Create.Label({
 		Name = "NotFound",
@@ -180,7 +198,8 @@ function DinoDetails.new(deps: Dependencies): DinoDetails
 		Name = "Back",
 		Text = Strings.DinoDetails.Back,
 		Variant = "ghost",
-		Size = UDim2.fromOffset(160, BAR_HEIGHT),
+		Size = UDim2.fromOffset(120, BAR_HEIGHT),
+		Position = UDim2.new(0, 310, 0, 0),
 		Parent = bar,
 		OnClick = function()
 			if picking then
@@ -215,6 +234,60 @@ function DinoDetails.new(deps: Dependencies): DinoDetails
 				picking = true
 				refresh()
 			end
+		end,
+	})
+
+	-- Secao de alimentacao: mostra Food disponivel e botao de alimentar.
+	local favButton: Button.Button
+	favButton = Button.new({
+		Name = "Favorite",
+		Text = "",
+		Variant = "ghost",
+		Size = UDim2.fromOffset(44, BAR_HEIGHT),
+		Position = UDim2.new(0, Spacing.Space.SM, 0, 0),
+		Parent = bar,
+		OnClick = function()
+			local dino = currentDino()
+			if dino == nil then
+				return
+			end
+			favButton:SetLoading(true)
+			deps.Net:Request(Actions.FavoriteDino, { dinoId = dino.id }, function(result: any)
+				favButton:SetLoading(false)
+			end)
+		end,
+	})
+	local foodLabel = Create.Label({
+		Name = "FoodLabel",
+		Size = UDim2.new(0, 180, 0, BAR_HEIGHT),
+		Position = UDim2.new(0, Spacing.Space.SM + 49, 0, 0),
+		Text = "",
+		Font = Typography.Fonts.Body,
+		TextSize = Typography.Sizes.Body,
+		TextColor3 = Colors.Text,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Parent = bar,
+	})
+	local feedButton: Button.Button
+	feedButton = Button.new({
+		Name = "Feed",
+		Text = "Feed",
+		Variant = "secondary",
+		Size = UDim2.fromOffset(100, BAR_HEIGHT),
+		Position = UDim2.new(0, Spacing.Space.SM + 49 + 185, 0, 0),
+		Parent = bar,
+		OnClick = function()
+			local dino, state = currentDino()
+			if dino == nil or state == nil then
+				return
+			end
+			if dino.level >= Economy.MaxLevel then
+				return
+			end
+			feedButton:SetLoading(true)
+			deps.Net:Request(Actions.FeedDino, { dinoId = dino.id, foodId = "basic", quantity = 1 }, function(result: any)
+				feedButton:SetLoading(false)
+			end)
 		end,
 	})
 
@@ -283,6 +356,19 @@ function DinoDetails.new(deps: Dependencies): DinoDetails
 		productionLabel.Text =
 			`{Strings.DinoDetails.Production}:  {string.format(Strings.Common.PerSecond, Format.rate(entry.rate))}`
 
+		-- Mutacao
+		if dino.mutationId then
+			local mutation = StatFormula.Mutations[dino.mutationId]
+			local mutName = if mutation
+				then (MUTATION_DISPLAY_NAMES[dino.mutationId] or dino.mutationId)
+				else dino.mutationId
+			mutationLabel.Text = `{Strings.Common.Mutation}: {mutName}`
+			mutationLabel.Instance.Visible = true
+		else
+			mutationLabel.Text = ""
+			mutationLabel.Instance.Visible = false
+		end
+
 		local nestId = entry.nestId
 		if nestId then
 			local index = table.find(Island.NestIds, nestId)
@@ -293,6 +379,24 @@ function DinoDetails.new(deps: Dependencies): DinoDetails
 			nestLabel.Text = Strings.DinoDetails.NoNest
 			nestButton:SetText(Strings.DinoDetails.PlaceInNest)
 		end
+
+		local food = state.wallet.food or 0
+		local canFeed = dino.level < Economy.MaxLevel and food > 0
+		foodLabel.Text = `Food: {Format.number(food)}`
+		foodLabel.Instance.Visible = dino.level < Economy.MaxLevel
+		feedButton:SetEnabled(canFeed)
+		feedButton.Instance.Visible = dino.level < Economy.MaxLevel
+
+		-- Favorite button
+		if dino.favorite then
+			favButton.Instance.Text = "\u{2605}"
+			favButton.Instance.TextColor3 = Colors.Primary
+		else
+			favButton.Instance.Text = "\u{2606}"
+			favButton.Instance.TextColor3 = Colors.TextMuted
+		end
+		favButton:SetEnabled(true)
+		favButton.Instance.Visible = true
 
 		if picking then
 			clearPicker()
@@ -360,9 +464,20 @@ function DinoDetails.new(deps: Dependencies): DinoDetails
 				refresh()
 			end
 		end),
+		store:Subscribe("wallet", function()
+			if shown then
+				refresh()
+			end
+		end),
 		store.Ready:Connect(function()
 			if shown then
 				refresh()
+			end
+		end),
+		-- Reage a eventos de level up: pulsa o label de nivel se o dino exibido subir.
+		deps.GameEvent.GameEvent:Connect(function(event: any)
+			if shown and event.kind == "levelUp" and event.payload.dinoId == dinoId then
+				Tween.pop(levelLabel, 1.15)
 			end
 		end),
 	}
@@ -374,6 +489,8 @@ function DinoDetails.new(deps: Dependencies): DinoDetails
 		shown = true
 		picking = false
 		dinoId = if args then args.dinoId else dinoId
+		feedButton:SetEnabled(false)
+		feedButton.Instance.Visible = true
 		refresh()
 		window:Show()
 	end
@@ -397,6 +514,8 @@ function DinoDetails.new(deps: Dependencies): DinoDetails
 		clearPicker()
 		backButton:Destroy()
 		nestButton:Destroy()
+		favButton:Destroy()
+		feedButton:Destroy()
 		window:Destroy()
 	end
 
