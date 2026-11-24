@@ -99,7 +99,7 @@ Strings.Connection = {
 	Failed = "Couldn't connect to the game server. Please wait a moment, or leave and rejoin.",
 } :: { [string]: string }
 
-String	.Hud = {
+Strings.Hud = {
 	Inventory = "Inventory",
 	Hatch = "Hatch",
 	Battle = "Battle",
@@ -283,7 +283,7 @@ Strings.GameEvents = {
 	LevelUp = "Level up! Now Lv %d",
 } :: { [string]: string }
 
-String	.Upgrades = {
+Strings.Upgrades = {
 	Upgrade = "Upgrade",
 	Cost = "%s Coins",
 	Maxed = "Maxed",

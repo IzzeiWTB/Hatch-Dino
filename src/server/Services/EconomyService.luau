@@ -15,7 +15,6 @@ local Signal = require(ReplicatedStorage.Shared.Modules.Signal)
 local Types = require(ReplicatedStorage.Shared.Types)
 
 local DataService = require(script.Parent.DataService)
-local DinoService = require(script.Parent.DinoService)
 
 local EconomyService = {}
 EconomyService.Name = "EconomyService"
@@ -136,6 +135,7 @@ function EconomyService.Grant(player: Player, grantId: string, rewards: Types.Re
 		end
 	end
 	if rewards.dinoXp then
+		local DinoService = require(script.Parent.DinoService)
 		for dinoId, amount in rewards.dinoXp do
 			DinoService.AddXp(player, dinoId, amount)
 		end

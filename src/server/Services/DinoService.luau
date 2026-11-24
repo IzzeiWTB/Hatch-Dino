@@ -36,10 +36,10 @@ DinoService.LevelUp = Signal.new()
 
 local TEAM_SIZE = 3
 
-local battleGate: ((player: Player) -> boolean)? = nil
+local battleGate: ((player: Player) -> boolean) | nil = nil
 
 -- BattleService informa se o jogador esta em batalha; SetTeam e recusado com IN_BATTLE.
-function DinoService.SetBattleGate(gate: ((player: Player) -> boolean)?)
+function DinoService.SetBattleGate(gate: ((player: Player) -> boolean) | nil)
 	battleGate = gate
 end
 

@@ -22,12 +22,12 @@ local FoodService = {}
 FoodService.Name = "FoodService"
 
 -- BattleService informa se o jogador esta em batalha.
-local battleGate: ((player: Player) -> boolean)? = nil
-function FoodService.SetBattleGate(gate: ((player: Player) -> boolean)?)
+local battleGate: ((player: Player) -> boolean) | nil = nil
+function FoodService.SetBattleGate(gate: ((player: Player) -> boolean) | nil)
 	battleGate = gate
 end
 
-local function getFoodDef(foodId: string): (Types.FoodItem, string)?
+local function getFoodDef(foodId: string)
 	local def = Food.Items[foodId]
 	if def == nil then
 		return nil, ErrorCodes.NOT_FOUND

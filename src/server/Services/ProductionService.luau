@@ -87,21 +87,11 @@ function ProductionService.Settle(player: Player, nestId: string): number
 end
 
 -- Paga o acumulo de todos os ninhos. Devolve o total de Coins coletados.
-function ProductionService.SettleAll(player: Player): number
-	return ProductionService._collectAll(player, false)
-end
-
-function ProductionService.CollectAll(player: Player): (boolean, string, { [string]: any }?)
-	return ProductionService._collectAll(player, true)
-end
-
--- Shared accumulation logic used by SettleAll (upgrade path) and CollectAll (action path).
--- Returns total coins collected. When `returnResult` is true, returns (ok, code, data) tuple.
-local function _collectAll(player: Player, returnResult: boolean): (number, string?, { [string]: any }?)
+local function _collectAll(player: Player, returnResult: boolean): (boolean, string, { [string]: any }?)
 	local data = DataService.Get(player)
 	if data == nil then
 		if returnResult then
-			return 0, ErrorCodes.NOT_LOADED, nil
+			return false, ErrorCodes.NOT_LOADED, nil
 		end
 		return 0
 	end
@@ -120,13 +110,13 @@ local function _collectAll(player: Player, returnResult: boolean): (number, stri
 	end
 	if total < 1 then
 		if returnResult then
-			return 0, ErrorCodes.NOTHING_TO_COLLECT, nil
+			return false, ErrorCodes.NOTHING_TO_COLLECT, nil
 		end
 		return 0
 	end
 	if not EconomyService.Add(player, "coins", total, "collect:all") then
 		if returnResult then
-			return 0, ErrorCodes.NOTHING_TO_COLLECT, nil
+			return false, ErrorCodes.NOTHING_TO_COLLECT, nil
 		end
 		return 0
 	end
@@ -138,6 +128,14 @@ local function _collectAll(player: Player, returnResult: boolean): (number, stri
 		return true, ErrorCodes.OK, { coins = total }
 	end
 	return total
+end
+
+function ProductionService.SettleAll(player: Player): number
+	return _collectAll(player, false)
+end
+
+function ProductionService.CollectAll(player: Player): (boolean, string, { [string]: any }?)
+	return _collectAll(player, true)
 end
 
 function ProductionService.Collect(player: Player, nestId: string): (boolean, string, { [string]: any }?)
@@ -160,37 +158,6 @@ function ProductionService.Collect(player: Player, nestId: string): (boolean, st
 		return false, ErrorCodes.NOTHING_TO_COLLECT, nil
 	end
 	return true, ErrorCodes.OK, { coins = paid }
-end
-
-function ProductionService.CollectAll(player: Player): (boolean, string, { [string]: any }?)
-	local data = DataService.Get(player)
-	if data == nil then
-		return false, ErrorCodes.NOT_LOADED, nil
-	end
-	local now = DataService.Now()
-	local total = 0
-	local due: { string } = {}
-	for _, nestId in Island.NestIds do
-		local nest = data.island.nests[nestId]
-		if nest ~= nil and nest.unlocked then
-			local amount = Production.pending(rateOf(data, nest), nest.lastCollectedAt, now)
-			if amount >= 1 then
-				total += amount
-				table.insert(due, nestId)
-			end
-		end
-	end
-	if total < 1 then
-		return false, ErrorCodes.NOTHING_TO_COLLECT, nil
-	end
-	if not EconomyService.Add(player, "coins", total, "collect:all") then
-		return false, ErrorCodes.NOTHING_TO_COLLECT, nil
-	end
-	for _, nestId in due do
-		data.island.nests[nestId].lastCollectedAt = now
-	end
-	DataService.MarkDirty(player, "island")
-	return true, ErrorCodes.OK, { coins = total }
 end
 
 -- Recompensa da volta. `lastSeenAt` e o meta.lastSeenAt lido na carga. Por ninho com dinossauro paga
