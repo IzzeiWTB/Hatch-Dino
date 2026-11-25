@@ -9,7 +9,6 @@ local UI = script.Parent.Parent
 local Client = UI.Parent
 local Core = Client.Core
 
-local Actions = require(ReplicatedStorage.Shared.Constants.Actions)
 local Elements = require(ReplicatedStorage.Shared.Config.Elements)
 local Strings = require(ReplicatedStorage.Shared.Config.Strings)
 local Rarity = require(ReplicatedStorage.Shared.Visual.Rarity)
@@ -41,7 +40,31 @@ export type Inventory = {
 }
 
 local VALID_PROPS = { "Parent", "Store", "Navigation", "GameEvent" }
+
+local ALL = "All"
+local PAGE_SIZE = 48
+local CELL = UDim2.fromOffset(140, 176)
+local BAR_HEIGHT = 56
+-- Fracoes da barra inferior, para os botoes caberem lado a lado no celular e no PC. O resumo usa o restante.
+local DETAILS_WIDTH = 0.23
+local FUSION_WIDTH = 0.17
+local SORT_WIDTH = 0.28
+
 local SORT_LEVEL_DESC = "level_desc"
+local SORT_LEVEL_ASC = "level_asc"
+local SORT_PRODUCTION_DESC = "production_desc"
+local SORT_PRODUCTION_ASC = "production_asc"
+local SORT_RARITY_DESC = "rarity_desc"
+local SORT_NAME = "name"
+local SORT_FAVORITES = "favorites"
+
+-- Argumentos de Show quando a tela Fusion pede a escolha de um dino.
+export type FusionArgs = {
+	mode: "fusion",
+	slot: string,
+	onSelect: (dinoId: string) -> (),
+	canSelect: ((entry: DinoList.Entry) -> boolean)?,
+}
 
 local Inventory = {}
 
@@ -58,8 +81,8 @@ function Inventory.new(deps: Dependencies): Inventory
 	local store = deps.Store
 	local shown = false
 	local fusionMode = false
-	local fusionSlot: string? = nil -- "A" or "B"
 	local fusionOnSelect: ((string) -> ())? = nil
+	local fusionCanSelect: ((DinoList.Entry) -> boolean)? = nil
 	local rarityFilter: string? = nil
 	local elementFilter: string? = nil
 	local favoritesOnly = false
@@ -75,29 +98,10 @@ function Inventory.new(deps: Dependencies): Inventory
 		Name = "InventoryWindow",
 		Parent = deps.Parent,
 		OnUserClose = function()
-			if fusionMode then
-				fusionMode = false
-				fusionSlot = nil
-				fusionOnSelect = nil
-				window:SetTitle(Strings.Screens.Inventory)
-			end
 			deps.Navigation:Close()
 		end,
 	})
 	local content = window.Content
-
-	-- Toggle fusion mode
-	local function setFusionMode(enabled: boolean, slot: string?, onSelect: ((string) -> ())?)
-		fusionMode = enabled
-		fusionSlot = slot
-		fusionOnSelect = onSelect
-		if enabled then
-			local slotName = if slot == "A" then " Slot A" else " Slot B"
-			window:SetTitle(`{Strings.Screens.Fusion}{slotName}`)
-		else
-			window:SetTitle(Strings.Screens.Inventory)
-		end
-	end
 
 	local rarityRow = ChipRow.new({
 		Name = "RarityFilter",
@@ -164,7 +168,7 @@ function Inventory.new(deps: Dependencies): Inventory
 	})
 	local summary = Create.Label({
 		Name = "Summary",
-		Size = UDim2.new(1, -(460 + Spacing.Space.MD * 2), 1, 0),
+		Size = UDim2.new(1 - DETAILS_WIDTH - FUSION_WIDTH - SORT_WIDTH, -Spacing.Space.SM, 1, 0),
 		Text = "",
 		Font = Typography.Fonts.Strong,
 		TextSize = Typography.Sizes.Caption,
@@ -177,8 +181,8 @@ function Inventory.new(deps: Dependencies): Inventory
 		Text = Strings.Inventory.SortLevelDesc,
 		Variant = "ghost",
 		TextSize = Typography.Sizes.Caption,
-		Size = UDim2.fromOffset(200, BAR_HEIGHT),
-		Position = UDim2.new(1, -(360 + Spacing.Space.MD), 0, 0),
+		Size = UDim2.new(SORT_WIDTH, -Spacing.Space.SM, 0, BAR_HEIGHT),
+		Position = UDim2.new(1 - DETAILS_WIDTH - FUSION_WIDTH, -Spacing.Space.SM, 0, 0),
 		AnchorPoint = Vector2.new(1, 0),
 		Parent = bar,
 		OnClick = function()
@@ -204,8 +208,9 @@ function Inventory.new(deps: Dependencies): Inventory
 		Name = "Fusion",
 		Text = Strings.Common.Fusion,
 		Variant = "info",
-		Size = UDim2.fromOffset(90, BAR_HEIGHT),
-		Position = UDim2.new(1, -(260 + Spacing.Space.MD), 0, 0),
+		TextSize = Typography.Sizes.Caption,
+		Size = UDim2.new(FUSION_WIDTH, -Spacing.Space.SM, 0, BAR_HEIGHT),
+		Position = UDim2.new(1 - DETAILS_WIDTH, -Spacing.Space.SM, 0, 0),
 		AnchorPoint = Vector2.new(1, 0),
 		Parent = bar,
 		OnClick = function()
@@ -216,7 +221,8 @@ function Inventory.new(deps: Dependencies): Inventory
 		Name = "Details",
 		Text = Strings.Inventory.Details,
 		Variant = "primary",
-		Size = UDim2.fromOffset(180, BAR_HEIGHT),
+		TextSize = Typography.Sizes.Caption,
+		Size = UDim2.new(DETAILS_WIDTH, 0, 0, BAR_HEIGHT),
 		Position = UDim2.fromScale(1, 0),
 		AnchorPoint = Vector2.new(1, 0),
 		Parent = bar,
@@ -228,6 +234,14 @@ function Inventory.new(deps: Dependencies): Inventory
 		end,
 	})
 	detailsButton:SetEnabled(false)
+
+	local function setFusionMode(args: FusionArgs?)
+		fusionMode = args ~= nil
+		fusionOnSelect = if args then args.onSelect else nil
+		fusionCanSelect = if args then args.canSelect else nil
+		fusionButton.Instance.Visible = args == nil
+		window:SetTitle(if args then `{Strings.Screens.Fusion} - Slot {args.slot}` else Strings.Screens.Inventory)
+	end
 
 	local function clearGrid()
 		for _, card in cards do
@@ -257,7 +271,10 @@ function Inventory.new(deps: Dependencies): Inventory
 				if rankA ~= rankB then
 					return rankA > rankB
 				end
-				return a.level > b.level
+				if a.level ~= b.level then
+					return a.level > b.level
+				end
+				return a.id < b.id
 			end)
 			return result
 		elseif sortMode == SORT_NAME then
@@ -268,7 +285,10 @@ function Inventory.new(deps: Dependencies): Inventory
 				if a.favorite ~= b.favorite then
 					return a.favorite
 				end
-				return a.level > b.level
+				if a.level ~= b.level then
+					return a.level > b.level
+				end
+				return a.id < b.id
 			end)
 			return result
 		end
@@ -359,6 +379,16 @@ function Inventory.new(deps: Dependencies): Inventory
 			element = elementFilter,
 			favoritesOnly = favoritesOnly,
 		})
+		local canSelect = fusionCanSelect
+		if canSelect then
+			local allowed = {}
+			for _, entry in filtered do
+				if canSelect(entry) then
+					table.insert(allowed, entry)
+				end
+			end
+			filtered = allowed
+		end
 		filtered = sortEntries(filtered)
 
 		if #filtered == 0 then
@@ -391,18 +421,15 @@ function Inventory.new(deps: Dependencies): Inventory
 				LayoutOrder = index,
 				Parent = grid.Instance,
 				OnClick = function()
-					choose(entry.id)
-					if fusionMode and fusionOnSelect then
-						fusionOnSelect(entry.id)
+					local onSelect = fusionOnSelect
+					if fusionMode and onSelect then
+						-- Escolhido: devolve o dino e volta para a tela de fusao que pediu.
+						onSelect(entry.id)
+						deps.Navigation:Back()
+					else
+						choose(entry.id)
 					end
 				end,
-				OnSecondary = fusionMode
-					? function()
-						if fusionOnSelect and selectedId then
-							fusionOnSelect(selectedId)
-						end
-					end
-					: nil,
 			})
 			card:SetBadge(if entry.nestId then "N" else nil)
 			card:SetFavorite(entry.favorite)
@@ -452,7 +479,7 @@ function Inventory.new(deps: Dependencies): Inventory
 					local dino = state and state.dinos[event.payload.dinoId]
 					if dino then
 						local info = DinoList.speciesInfo(dino.speciesId)
-						local element = Strings.Elements[dino.speciesId] or "?"
+						local element = Strings.Elements[info.element] or info.element
 						card:SetSubtitle(`{string.format(Strings.Common.Level, event.payload.level)} - {element}`)
 					end
 				end
@@ -463,29 +490,16 @@ function Inventory.new(deps: Dependencies): Inventory
 	local self = {} :: Inventory
 	self.Instance = window.Instance
 
-	-- Called by FusionScreen to enter selection mode
-	function self.EnterFusionMode(_, args: { slot: string, onSelect: (string) -> () })
-		setFusionMode(true, args.slot, args.onSelect)
-		if shown then
-			rebuild()
-		end
-	end
-
-	function self.Show(_, _args: any?)
+	function self.Show(_, args: any?)
 		shown = true
-		fusionMode = false
-		fusionSlot = nil
-		fusionOnSelect = nil
-		window:SetTitle(Strings.Screens.Inventory)
+		setFusionMode(if type(args) == "table" and args.mode == "fusion" then args else nil)
 		rebuild()
 		window:Show()
 	end
 
 	function self.Hide(_)
 		shown = false
-		fusionMode = false
-		fusionSlot = nil
-		fusionOnSelect = nil
+		setFusionMode(nil)
 		window:Hide()
 	end
 

@@ -159,6 +159,37 @@ local function sendOpenNest(player: Player, nestId: string)
 	end
 end
 
+-- Carregamento da ilha --------------------------------------------------------------------------------
+
+local function finishLoad(player: Player, data: Types.PlayerData, slot: number)
+	local unlocked: { [string]: boolean } = {}
+	for nestId, nest in data.island.nests do
+		unlocked[nestId] = nest.unlocked
+	end
+	local options: NestView.Options = {
+		actionText = if nestTexts then nestTexts.actionText else nil,
+		objectText = if nestTexts then nestTexts.objectText else nil,
+		onOpen = sendOpenNest,
+	}
+	local built = IslandBuilder.build(slot, player.UserId, unlocked, options)
+	built.model.Parent = getFolder()
+
+	local entry: Entry = { slot = slot, built = built, connection = nil }
+	entries[player] = entry
+	for nestId in built.nests do
+		refreshNest(player, nestId)
+	end
+
+	-- Respawn e personagem que ainda nao existia nascem na ilha; o que ja existe e levado para la.
+	player.RespawnLocation = built.spawn
+	entry.connection = player.CharacterAdded:Connect(function(character: Model)
+		placeCharacter(entry, character)
+	end)
+	if player.Character ~= nil then
+		placeCharacter(entry, player.Character)
+	end
+end
+
 local function onLoaded(player: Player, data: Types.PlayerData)
 	if entries[player] ~= nil then
 		return
@@ -199,35 +230,6 @@ local function onLoaded(player: Player, data: Types.PlayerData)
 		return
 	end
 	finishLoad(player, data, slot)
-end
-
-local function finishLoad(player: Player, data: Types.PlayerData, slot: number)
-	local unlocked: { [string]: boolean } = {}
-	for nestId, nest in data.island.nests do
-		unlocked[nestId] = nest.unlocked
-	end
-	local options: NestView.Options = {
-		actionText = if nestTexts then nestTexts.actionText else nil,
-		objectText = if nestTexts then nestTexts.objectText else nil,
-		onOpen = sendOpenNest,
-	}
-	local built = IslandBuilder.build(slot, player.UserId, unlocked, options)
-	built.model.Parent = getFolder()
-
-	local entry: Entry = { slot = slot, built = built, connection = nil }
-	entries[player] = entry
-	for nestId in built.nests do
-		refreshNest(player, nestId)
-	end
-
-	-- Respawn e personagem que ainda nao existia nascem na ilha; o que ja existe e levado para la.
-	player.RespawnLocation = built.spawn
-	entry.connection = player.CharacterAdded:Connect(function(character: Model)
-		placeCharacter(entry, character)
-	end)
-	if player.Character ~= nil then
-		placeCharacter(entry, player.Character)
-	end
 end
 
 -- Acoes -------------------------------------------------------------------------------------------------
