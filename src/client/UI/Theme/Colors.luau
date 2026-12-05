@@ -27,6 +27,7 @@ local Colors = {
 	InfoDark = Color3.fromRGB(34, 108, 192),
 	Disabled = Color3.fromRGB(196, 186, 174),
 	DisabledDark = Color3.fromRGB(150, 140, 128),
+	Epic = Color3.fromRGB(170, 90, 240),
 
 	-- Moedas
 	Coins = Color3.fromRGB(255, 200, 40),
@@ -40,6 +41,14 @@ local Colors = {
 	ToastInfo = Color3.fromRGB(52, 120, 200),
 	ToastSuccess = Color3.fromRGB(56, 150, 56),
 	ToastError = Color3.fromRGB(196, 56, 40),
+
+	-- Elementos estruturais
+	Background = Color3.fromRGB(255, 255, 255),
+	Border = Color3.fromRGB(122, 82, 50),
+
+	-- Texto alternativo
+	TextPrimary = Color3.fromRGB(72, 45, 28),
+	TextDisabled = Color3.fromRGB(140, 108, 84),
 }
 
 return table.freeze(Colors)

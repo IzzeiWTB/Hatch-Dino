@@ -1,6 +1,8 @@
 --!strict
 -- Ponto de entrada do cliente: monta a interface e liga Net, Store e navegacao.
 -- O cliente apenas exibe estado vindo do servidor e envia intencoes (docs/ARCHITECTURE.md secao 7).
+-- Protecao idempotente: se HatchDinoUI ja existir no PlayerGui, limpa e recria uma unica vez.
+-- Isso evita duplicacao de HUD, NavBar (com o botao Dex) e conexoes de rede apos respawn ou sync Rojo.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -21,6 +23,13 @@ local Mount = require(script.UI.Mount)
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
+
+-- Idempotency: se HatchDinoUI ja existe, remove antes de recriar.
+-- Isso garante uma unica instancia da interface por jogador.
+local existing = playerGui:FindFirstChild("HatchDinoUI")
+if existing then
+	existing:Destroy()
+end
 
 -- Raiz da interface: ScreenGui > Frame (UIScale) cobrindo a tela inteira.
 local screenGui = Create.new("ScreenGui", {
@@ -89,4 +98,8 @@ Mount.start({
 		return workspace:GetServerTimeNow()
 	end,
 	GameEvent = remote(RemoteNames.GameEvent),
+	BattleStart = remote(RemoteNames.BattleStart),
+	BattleEvent = remote(RemoteNames.BattleEvent),
 })
+
+return true

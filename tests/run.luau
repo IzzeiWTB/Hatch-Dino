@@ -42,6 +42,8 @@ for _, path in specs do
 			table.insert(T.failures, { name = `{path} (nao carregou)`, err = tostring(loadError) })
 		end
 	end
+	-- Limpa erros de handler entre specs para evitar vazamento.
+	Harness.takeHandlerErrors()
 end
 
 -- Da um instante para threads pendentes terminarem e cobra erros ocorridos dentro de handlers.

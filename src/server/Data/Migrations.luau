@@ -7,10 +7,43 @@ export type Step = (data: { [string]: any }) -> { [string]: any }
 
 local Migrations = {}
 
-Migrations.CURRENT = 1
+Migrations.CURRENT = 2
 
--- Nenhum passo ainda: a versao 1 e o formato inicial.
 Migrations.steps = {} :: { [number]: Step }
+
+-- Passo 1: adiciona o campo dex, com backfill de especies ja possuidas.
+Migrations.steps[1] = function(data: { [string]: any }): { [string]: any }
+	-- Preserva saves que ja tenham dex (parciais ou testes).
+	if data.dex == nil then
+		data.dex = {
+			discovered = {},
+			unlocked = {},
+			rewardsClaimed = {},
+		}
+	end
+	-- Garante que as tres sub-tabelas existem.
+	if data.dex.discovered == nil then
+		data.dex.discovered = {}
+	end
+	if data.dex.unlocked == nil then
+		data.dex.unlocked = {}
+	end
+	if data.dex.rewardsClaimed == nil then
+		data.dex.rewardsClaimed = {}
+	end
+
+	-- Backfill: marca como descobertas as especies que o jogador ja possui.
+	if data.dinos ~= nil and type(data.dinos) == "table" then
+		for _, dino in data.dinos do
+			if type(dino) == "table" and type(dino.speciesId) == "string" then
+				data.dex.discovered[dino.speciesId] = true
+			end
+		end
+	end
+
+	data.schemaVersion = 2
+	return data
+end
 
 export type Result = { ok: true, data: { [string]: any }, migrated: boolean } | { ok: false, reason: string }
 

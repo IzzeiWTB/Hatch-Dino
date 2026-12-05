@@ -17,7 +17,6 @@ local ListRow = require(Components.ListRow)
 local ScrollList = require(Components.ScrollList)
 local Window = require(Components.Window)
 local Colors = require(UI.Theme.Colors)
-local Spacing = require(UI.Theme.Spacing)
 local Typography = require(UI.Theme.Typography)
 local Format = require(Core.Format)
 local Tween = require(Core.Tween)
@@ -84,8 +83,7 @@ function UpgradesScreen.new(deps: Dependencies): UpgradesScreen
 		loading.Visible = false
 
 		local coins = state.wallet.coins or 0
-		for _, upgradeId in Upgrades.List do
-			local def = Upgrades.ById[upgradeId]
+		for _, upgradeId in Upgrades.List() do
 			local currentLevel = state.upgrades[upgradeId] or 0
 			local cost = Upgrades.costForNext(upgradeId, currentLevel)
 			local maxed = cost == nil
@@ -95,25 +93,23 @@ function UpgradesScreen.new(deps: Dependencies): UpgradesScreen
 			if row then
 				local costText = if maxed
 					then Strings.Upgrades.Maxed
-					else string.format(Strings.Upgrades.Cost, Format.number(cost))
+					else string.format(Strings.Upgrades.Cost, Format.number(cost :: number))
 
 				local subtitle = if maxed
 					then Strings.Upgrades.MaxedDesc
-					else string.format(
-						`Lv {currentLevel} → {currentLevel + 1}   {costText}`
-					)
+					else `Lv {currentLevel} → {currentLevel + 1}   {costText}`
 				row:SetSubtitle(subtitle)
 			end
 
 			if buy then
+				buy.Instance.Visible = true
 				buy:SetEnabled(not maxed and coins >= cost)
 			end
 		end
 	end
 
 	local order = 0
-	for _, upgradeId in Upgrades.List do
-		local def = Upgrades.ById[upgradeId]
+	for _, upgradeId in Upgrades.List() do
 		order += 1
 		local row = ListRow.new({
 			Name = upgradeId,
@@ -126,7 +122,8 @@ function UpgradesScreen.new(deps: Dependencies): UpgradesScreen
 		table.insert(rows, row)
 		rowMap[upgradeId] = row
 
-		local buy = Button.new({
+		local buy: Button.Button
+		buy = Button.new({
 			Name = "Buy",
 			Text = Strings.Upgrades.Upgrade,
 			Variant = "primary",
@@ -139,11 +136,7 @@ function UpgradesScreen.new(deps: Dependencies): UpgradesScreen
 				deps.Net:Request(Actions.BuyUpgrade, { upgradeId = upgradeId }, function(result: any)
 					buy:SetLoading(false)
 					if result.ok and result.data then
-						deps.Toast:Show(
-							string.format(Strings.Upgrades.LevelUp, result.data.newLevel),
-							"success",
-							2
-						)
+						deps.Toast:Show(string.format(Strings.Upgrades.LevelUp, result.data.newLevel), "success", 2)
 					end
 				end)
 			end,

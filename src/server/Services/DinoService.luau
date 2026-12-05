@@ -21,8 +21,16 @@ local Types = require(ReplicatedStorage.Shared.Types)
 
 local ActionRouter = require(script.Parent.Parent.Net.ActionRouter)
 local DataService = require(script.Parent.DataService)
-local EconomyService = require(script.Parent.EconomyService)
 local Remotes = require(script.Parent.Parent.Net.Remotes)
+
+-- EconomyService e carregado sob demanda para evitar dependencia ciclica.
+local _EconomyService: any = nil
+local function getEconomyService()
+	if _EconomyService == nil then
+		_EconomyService = (require :: any)(script.Parent.EconomyService)
+	end
+	return _EconomyService
+end
 
 local remotes = Remotes.Setup(ReplicatedStorage)
 
@@ -174,7 +182,8 @@ end
 --   - Estao abaixo do nivel maximo
 -- Resultado: um dino com pontos individuais redistribuidos (0-IndividualMax cada) e uma mutacao aleatoria.
 -- O segundo dino e removido do inventario (consumido).
-local MUTATION_IDS = table.freeze({ "balanced", "strong_hp", "strong_atk", "strong_def", "strong_spd", "elite", "ancient", "swift" })
+local MUTATION_IDS =
+	table.freeze({ "balanced", "strong_hp", "strong_atk", "strong_def", "strong_spd", "elite", "ancient", "swift" })
 local RNG = Random.new() -- seeded RNG for deterministic merge outcomes
 
 function DinoService.Merge(player: Player, dinoAId: string, dinoBId: string): (Types.DinoRecord?, string)
@@ -202,7 +211,7 @@ function DinoService.Merge(player: Player, dinoAId: string, dinoBId: string): (T
 	end
 
 	-- Custo em gems
-	if not EconomyService.Spend(player, "gems", FUSION_COST, "fusion") then
+	if not getEconomyService().Spend(player, "gems", FUSION_COST, "fusion") then
 		return nil, ErrorCodes.INSUFFICIENT_GEMS_MERGE
 	end
 
@@ -234,7 +243,7 @@ function DinoService.Merge(player: Player, dinoAId: string, dinoBId: string): (T
 	data.dinos[consumed.id] = nil
 	DataService.MarkDirty(player, "dinos")
 
-	return true, ErrorCodes.OK, { dino = keeper }
+	return keeper, ErrorCodes.OK
 end
 
 function DinoService.Init()
@@ -246,22 +255,18 @@ function DinoService.Init()
 			return ok, code
 		end
 	)
-	ActionRouter.Register(
-		Actions.FavoriteDino,
-		Schema.object({ dinoId = Schema.id() }),
-		function(player, payload)
-			local data = DataService.Get(player)
-			if data == nil then
-				return false, ErrorCodes.NOT_LOADED
-			end
-			local dino = data.dinos[payload.dinoId]
-			if dino == nil then
-				return false, ErrorCodes.NOT_FOUND
-			end
-			local ok, code = DinoService.SetFavorite(player, payload.dinoId, not dino.favorite)
-			return ok, code
+	ActionRouter.Register(Actions.FavoriteDino, Schema.object({ dinoId = Schema.id() }), function(player, payload)
+		local data = DataService.Get(player)
+		if data == nil then
+			return false, ErrorCodes.NOT_LOADED
 		end
-	)
+		local dino = data.dinos[payload.dinoId]
+		if dino == nil then
+			return false, ErrorCodes.NOT_FOUND
+		end
+		local ok, code = DinoService.SetFavorite(player, payload.dinoId, not dino.favorite)
+		return ok, code
+	end)
 	ActionRouter.Register(
 		Actions.MergeDinos,
 		Schema.object({ dinoAId = Schema.id(), dinoBId = Schema.id() }),

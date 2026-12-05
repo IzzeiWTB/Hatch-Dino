@@ -27,7 +27,7 @@ function FoodService.SetBattleGate(gate: ((player: Player) -> boolean) | nil)
 	battleGate = gate
 end
 
-local function getFoodDef(foodId: string)
+local function getFoodDef(foodId: string): (Types.FoodItem?, string)
 	local def = Food.Items[foodId]
 	if def == nil then
 		return nil, ErrorCodes.NOT_FOUND
@@ -76,7 +76,7 @@ function FoodService.FeedDino(
 	local levelsGained = 0
 	local consumed = 0
 	if dino.level < Economy.MaxLevel then
-		for i = 1, quantity do
+		for _ = 1, quantity do
 			if dino.level >= Economy.MaxLevel then
 				break
 			end
@@ -99,12 +99,14 @@ function FoodService.FeedDino(
 	DataService.MarkDirty(player, "dinos")
 	DataService.RequestSave(player)
 
-	return true, ErrorCodes.OK, {
-		fed = consumed,
-		level = dino.level,
-		xp = dino.xp,
-		levelsGained = levelsGained,
-	}
+	return true,
+		ErrorCodes.OK,
+		{
+			fed = consumed,
+			level = dino.level,
+			xp = dino.xp,
+			levelsGained = levelsGained,
+		}
 end
 
 function FoodService.Init()

@@ -87,13 +87,10 @@ function ProductionService.Settle(player: Player, nestId: string): number
 end
 
 -- Paga o acumulo de todos os ninhos. Devolve o total de Coins coletados.
-local function _collectAll(player: Player, returnResult: boolean): (boolean, string, { [string]: any }?)
+local function _collectAll(player: Player): (boolean, string, { [string]: any }?)
 	local data = DataService.Get(player)
 	if data == nil then
-		if returnResult then
-			return false, ErrorCodes.NOT_LOADED, nil
-		end
-		return 0
+		return false, ErrorCodes.NOT_LOADED, nil
 	end
 	local now = DataService.Now()
 	local total = 0
@@ -109,33 +106,25 @@ local function _collectAll(player: Player, returnResult: boolean): (boolean, str
 		end
 	end
 	if total < 1 then
-		if returnResult then
-			return false, ErrorCodes.NOTHING_TO_COLLECT, nil
-		end
-		return 0
+		return false, ErrorCodes.NOTHING_TO_COLLECT, nil
 	end
 	if not EconomyService.Add(player, "coins", total, "collect:all") then
-		if returnResult then
-			return false, ErrorCodes.NOTHING_TO_COLLECT, nil
-		end
-		return 0
+		return false, ErrorCodes.NOTHING_TO_COLLECT, nil
 	end
 	for _, nestId in due do
 		data.island.nests[nestId].lastCollectedAt = now
 	end
 	DataService.MarkDirty(player, "island")
-	if returnResult then
-		return true, ErrorCodes.OK, { coins = total }
-	end
-	return total
+	return true, ErrorCodes.OK, { coins = total }
 end
 
 function ProductionService.SettleAll(player: Player): number
-	return _collectAll(player, false)
+	local _, _, result = _collectAll(player)
+	return if result == nil then 0 else result.coins
 end
 
 function ProductionService.CollectAll(player: Player): (boolean, string, { [string]: any }?)
-	return _collectAll(player, true)
+	return _collectAll(player)
 end
 
 function ProductionService.Collect(player: Player, nestId: string): (boolean, string, { [string]: any }?)

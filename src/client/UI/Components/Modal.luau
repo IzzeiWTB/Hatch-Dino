@@ -99,10 +99,34 @@ function Modal.new(props: Props): Modal
 		Parent = panel.Instance,
 	})
 
+	-- O overlay e uma TextButton de tela cheia e o painel e um Frame por cima: o `Active`
+	-- do painel nao impede o overlay de receber o clique, entao clicar num texto ou num
+	-- espaco vazio do painel ativava o overlay e fechava a janela. Guardar a posicao do
+	-- clique e so fechar quando ele veio de fora do painel.
+	local pointerPosition: Vector2? = nil
+	local pointerConnection = overlay.InputBegan:Connect(function(input: InputObject)
+		-- A posicao so existe em GuiInput (mouse e toque); teclado e gamepad nao tem.
+		local position = (input :: any).Position :: Vector2?
+		pointerPosition = position
+	end)
+
 	local overlayConnection = overlay.Activated:Connect(function()
-		if props.CloseOnOverlay ~= false then
-			doClose()
+		if props.CloseOnOverlay == false then
+			return
 		end
+		local position = pointerPosition
+		if position ~= nil then
+			local origin = panel.Instance.AbsolutePosition
+			local size = panel.Instance.AbsoluteSize
+			local inside = position.X >= origin.X
+				and position.X <= origin.X + size.X
+				and position.Y >= origin.Y
+				and position.Y <= origin.Y + size.Y
+			if inside then
+				return -- clique dentro do painel: nao fecha
+			end
+		end
+		doClose()
 	end)
 
 	local self = {} :: Modal
@@ -134,6 +158,7 @@ function Modal.new(props: Props): Modal
 	function self.Destroy(_)
 		destroyed = true
 		overlayConnection:Disconnect()
+		pointerConnection:Disconnect()
 		closeButton:Destroy()
 		overlay:Destroy()
 	end

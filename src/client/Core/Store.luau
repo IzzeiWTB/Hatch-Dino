@@ -128,6 +128,13 @@ function Store.ApplySnapshot(self: Store, snapshot: any): ApplyResult
 	end
 	local current = self._version
 	if current ~= nil and not self._desynced and snapshot.version < current then
+		-- Snapshot mais antigo que o estado atual: marcar dessincronizado, resetar
+		-- cooldown e pedir snapshot atualizado.
+		self._desynced = true
+		self._lastRequestAt = nil
+		-- Pede direto, sem rearme: RequestSnapshot marcaria o cooldown de novo e o
+		-- proximo pedido sairia bloqueado. Aqui o cooldown fica zerado.
+		self._requestSnapshot()
 		return "stale"
 	end
 	local wasReady = self:IsReady()
@@ -158,6 +165,7 @@ function Store.ApplyPatch(self: Store, patch: any): ApplyResult
 		return "waiting"
 	end
 	if self._desynced then
+		-- Dessincronizado: respeitar cooldown e pedir snapshot se permitido.
 		self:RequestSnapshot()
 		return "desynced"
 	end
@@ -165,7 +173,9 @@ function Store.ApplyPatch(self: Store, patch: any): ApplyResult
 		return "stale"
 	end
 	if patch.version > current + 1 then
+		-- Salto de versao: marcar dessincronizado, resetar cooldown e pedir snapshot.
 		self._desynced = true
+		self._lastRequestAt = nil
 		self:RequestSnapshot()
 		return "gap"
 	end

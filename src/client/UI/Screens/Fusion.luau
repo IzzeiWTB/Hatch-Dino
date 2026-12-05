@@ -1,11 +1,10 @@
-﻿--!strict
+--!strict
 -- Tela de Fusao: combina dois dinossauros da mesma especie para gerar um com pontos
 -- individuais redistribuidos e uma mutacao aleatoria.
 -- GDD secao 5 (inventario) + feature adicional.
 -- Navegacao: aberta pelo inventario ou pelos detalhes de um dino.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local RunService = game:GetService("RunService")
 
 local UI = script.Parent.Parent
 local Client = UI.Parent
@@ -13,7 +12,6 @@ local Core = Client.Core
 
 local Actions = require(ReplicatedStorage.Shared.Constants.Actions)
 local ErrorCodes = require(ReplicatedStorage.Shared.Constants.ErrorCodes)
-local Species = require(ReplicatedStorage.Shared.Config.Species)
 local Economy = require(ReplicatedStorage.Shared.Config.Economy)
 local StatFormula = require(ReplicatedStorage.Shared.Config.StatFormula)
 local Types = require(ReplicatedStorage.Shared.Types)
@@ -21,18 +19,14 @@ local Strings = require(ReplicatedStorage.Shared.Config.Strings)
 local Rarity = require(ReplicatedStorage.Shared.Visual.Rarity)
 local Components = UI.Components
 local Button = require(Components.Button)
-local Card = require(Components.Card)
 local Create = require(Components.Create)
 local ModelView = require(Components.ModelView)
-local ProgressBar = require(Components.ProgressBar)
 local Window = require(Components.Window)
 local Colors = require(UI.Theme.Colors)
 local Spacing = require(UI.Theme.Spacing)
 local Typography = require(UI.Theme.Typography)
 local Tween = require(Core.Tween)
 local DinoList = require(Core.DinoList)
-local Format = require(Core.Format)
-local Selectors = require(Core.Selectors)
 
 export type Dependencies = {
 	Parent: Instance,
@@ -40,6 +34,7 @@ export type Dependencies = {
 	Net: any, -- Core/Net
 	Navigation: any, -- Controllers/NavigationController
 	GameEvent: any, -- Controllers/GameEventController (para reagir a eventos)
+	Toast: any, -- Controllers/Toast
 }
 
 export type FusionScreen = {
@@ -49,7 +44,7 @@ export type FusionScreen = {
 	Destroy: (self: FusionScreen) -> (),
 }
 
-local VALID_PROPS = { "Parent", "Store", "Net", "Navigation", "GameEvent" }
+local VALID_PROPS = { "Parent", "Store", "Net", "Navigation", "GameEvent", "Toast" }
 
 local FUSION_COST = 250
 local DINO_SIZE = UDim2.fromOffset(140, 180)
@@ -68,33 +63,17 @@ local MUTATION_NAMES = {
 	swift = "Swift",
 }
 
-local function textLabel(name: string, parent: Instance, order: number, props: { [string]: any }): TextLabel
-	local merged: { [string]: any } = {
-		Name = name,
-		Size = UDim2.new(1, 0, 0, 24),
-		Font = Typography.Fonts.Body,
-		TextSize = Typography.Sizes.Caption,
-		TextColor3 = Colors.Text,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		LayoutOrder = order,
-		Parent = parent,
-	}
-	for key, value in props do
-		merged[key] = value
-	end
-	return Create.Label(merged)
-end
-
 function FusionScreen.new(deps: Dependencies): FusionScreen
 	Create.checkProps("FusionScreen", deps, VALID_PROPS)
 	local store = deps.Store
 	local shown = false
-	local sortMode = SORT_LEVEL_DESC
 	local selectedA: string? = nil
 	local selectedB: string? = nil
 	local busy = false
-	local fusionResult: (Types.DinoRecord?) = nil
-	local flashCallback: () -> () = nil -- limpa o flash timer
+	local fusionResult: Types.DinoRecord? = nil
+	local flashCallback: (() -> ())? = nil -- limpa o flash timer
+	local refresh: () -> ()
+	local openSelectionPicker: (slot: string) -> ()
 
 	local window = Window.new({
 		Title = Strings.Screens.Fusion,
@@ -122,7 +101,7 @@ function FusionScreen.new(deps: Dependencies): FusionScreen
 		Text = Strings.Common.Back,
 		Variant = "ghost",
 		Size = UDim2.fromOffset(100, 36),
-		Position = UDim2.new(0, Spacing.Space.SM, 0, 0),
+		Position = UDim2.fromOffset(Spacing.Space.SM, 0),
 		Parent = bar,
 		OnClick = function()
 			deps.Navigation:Back()
@@ -130,7 +109,7 @@ function FusionScreen.new(deps: Dependencies): FusionScreen
 	})
 
 	-- Layout principal: slots A | + | slots B
-	local mainLayout = Create.new("UIListLayout", {
+	Create.new("UIListLayout", {
 		Name = "MainList",
 		Padding = UDim.new(0, CARD_GAP),
 		FillDirection = Enum.FillDirection.Horizontal,
@@ -147,7 +126,7 @@ function FusionScreen.new(deps: Dependencies): FusionScreen
 		LayoutOrder = 2,
 		Parent = content,
 	})
-	local centerLayout = Create.new("UIListLayout", {
+	Create.new("UIListLayout", {
 		Padding = UDim.new(0, 8),
 		FillDirection = Enum.FillDirection.Vertical,
 		HorizontalAlignment = Enum.HorizontalAlignment.Center,
@@ -155,7 +134,7 @@ function FusionScreen.new(deps: Dependencies): FusionScreen
 		SortOrder = Enum.SortOrder.LayoutOrder,
 		Parent = centerFrame,
 	})
-	local plusLabel = Create.Label({
+	Create.Label({
 		Name = "Plus",
 		Size = UDim2.new(1, 0, 0, 40),
 		Text = "+",
@@ -185,7 +164,7 @@ function FusionScreen.new(deps: Dependencies): FusionScreen
 		LayoutOrder = 1,
 		Parent = content,
 	})
-	local slotAList = Create.new("UIListLayout", {
+	Create.new("UIListLayout", {
 		Padding = UDim.new(0, 4),
 		FillDirection = Enum.FillDirection.Vertical,
 		HorizontalAlignment = Enum.HorizontalAlignment.Center,
@@ -201,7 +180,7 @@ function FusionScreen.new(deps: Dependencies): FusionScreen
 		LayoutOrder = 3,
 		Parent = content,
 	})
-	local slotBList = Create.new("UIListLayout", {
+	Create.new("UIListLayout", {
 		Padding = UDim.new(0, 4),
 		FillDirection = Enum.FillDirection.Vertical,
 		HorizontalAlignment = Enum.HorizontalAlignment.Center,
@@ -231,7 +210,8 @@ function FusionScreen.new(deps: Dependencies): FusionScreen
 	})
 
 	-- Botao de fusao
-	local fuseButton = Button.new({
+	local fuseButton: any = nil
+	local _fuseButton = Button.new({
 		Name = "Fuse",
 		Text = Strings.Common.FusionReady,
 		Variant = "primary",
@@ -269,19 +249,6 @@ function FusionScreen.new(deps: Dependencies): FusionScreen
 						end
 					end
 					flashCallback = clearFlash
-					local elapsed = 0
-					local function step(dt: number)
-						elapsed += dt
-						if elapsed > 0.6 then
-							clearFlash()
-							RunService.Heartbeat:Unstep(step)
-						else
-							local alpha = 1 - (elapsed / 0.6)
-							flashFrame.BackgroundTransparency = 1 - alpha
-						end
-					end
-					RunService.Heartbeat:step(step)
-					flashCallback = clearFlash
 				else
 					local errorStrings = {
 						[ErrorCodes.SAME_SPECIES_REQUIRED] = Strings.Errors.SAME_SPECIES_REQUIRED,
@@ -290,11 +257,12 @@ function FusionScreen.new(deps: Dependencies): FusionScreen
 						[ErrorCodes.INSUFFICIENT_GEMS_MERGE] = Strings.Errors.INSUFFICIENT_GEMS_MERGE,
 					}
 					local msg = errorStrings[result.code] or result.code
-					deps.Store:Emit("toast", { text = msg, type = "error" })
+					deps.Toast:Show(msg, "error")
 				end
 			end)
 		end,
 	})
+	fuseButton = _fuseButton
 
 	-- Prompt para selecionar dinos
 	local selectPrompt = Button.new({
@@ -309,7 +277,7 @@ function FusionScreen.new(deps: Dependencies): FusionScreen
 		end,
 	})
 
-	local slotBLabel = Create.Label({
+	Create.Label({
 		Name = "SlotBLabel",
 		Size = UDim2.new(1, 0, 0, 20),
 		Text = "Slot B",
@@ -320,12 +288,11 @@ function FusionScreen.new(deps: Dependencies): FusionScreen
 		Parent = slotBContainer,
 	})
 
-	local slotAPrompt: Button.Button
 	local slotAInfo: { frame: Frame, nameLabel: TextLabel }? = nil
 	local slotBInfo: { frame: Frame, nameLabel: TextLabel }? = nil
 	local slotBModel: ModelView.ModelView? = nil
 
-	local function buildDinoSlot(parent: Instance, dinoId: string?, order: number): { frame: Frame, nameLabel: TextLabel }?
+	local function buildDinoSlot(parent: Instance, order: number): { frame: Frame, nameLabel: TextLabel }
 		local frame = Create.new("Frame", {
 			Name = "DinoSlot",
 			Size = DINO_SIZE,
@@ -338,7 +305,7 @@ function FusionScreen.new(deps: Dependencies): FusionScreen
 		local nameLabel = Create.Label({
 			Name = "Name",
 			Size = UDim2.new(1, -Spacing.Space.XS, 0, 22),
-			Position = UDim2.new(0, Spacing.Space.XS, 0, 4),
+			Position = UDim2.fromOffset(Spacing.Space.XS, 4),
 			Text = "",
 			Font = Typography.Fonts.Heading,
 			TextSize = Typography.Sizes.Caption,
@@ -359,7 +326,7 @@ function FusionScreen.new(deps: Dependencies): FusionScreen
 			local dino = state and state.dinos[selectedA]
 			if dino then
 				local entry = DinoList.entry(state :: Types.PublicState, dino)
-				local info = buildDinoSlot(slotAContainer, selectedA, 1)
+				local info = buildDinoSlot(slotAContainer, 1)
 				slotAInfo = info
 				info.nameLabel.Text = `{entry.name} Lv{entry.level}`
 				local style = Rarity.get(entry.rarity)
@@ -390,7 +357,7 @@ function FusionScreen.new(deps: Dependencies): FusionScreen
 			local dino = state and state.dinos[selectedB]
 			if dino then
 				local entry = DinoList.entry(state :: Types.PublicState, dino)
-				local info = buildDinoSlot(slotBContainer, selectedB, 1)
+				local info = buildDinoSlot(slotBContainer, 1)
 				slotBInfo = info
 				info.nameLabel.Text = `{entry.name} Lv{entry.level}`
 				local style = Rarity.get(entry.rarity)
@@ -404,7 +371,7 @@ function FusionScreen.new(deps: Dependencies): FusionScreen
 				slotBModel = ModelView.new({
 					SpeciesId = entry.speciesId,
 					Size = UDim2.new(1, -8, 0, 100),
-					Position = UDim2.new(0, 4, 0, 24),
+					Position = UDim2.fromOffset(4, 24),
 					Spin = true,
 					Parent = slotBContainer,
 				})
@@ -415,14 +382,13 @@ function FusionScreen.new(deps: Dependencies): FusionScreen
 	local function renderResult()
 		if fusionResult then
 			resultFrame.Visible = true
-			local state = store:GetState()
 			local info = DinoList.speciesInfo(fusionResult.speciesId)
 			resultLabel.Text = `{info.name} Lv{fusionResult.level}`
 			if fusionResult.mutationId then
 				local mutation = StatFormula.Mutations[fusionResult.mutationId]
 				if mutation then
 					resultLabel.Text += `\n{MUTATION_NAMES[fusionResult.mutationId] or fusionResult.mutationId}`
-					resultLabel.TextColor3 = Colors.Epic
+					resultLabel.TextColor3 = Rarity.get("Epic").dark
 				end
 			end
 		else
@@ -453,7 +419,7 @@ function FusionScreen.new(deps: Dependencies): FusionScreen
 		end
 	end
 
-	local function refresh()
+	refresh = function()
 		local state = store:GetState()
 		if not state then
 			return
@@ -465,7 +431,7 @@ function FusionScreen.new(deps: Dependencies): FusionScreen
 		updateFuseButton()
 	end
 
-	local function openSelectionPicker(slot: string)
+	openSelectionPicker = function(slot: string)
 		deps.Navigation:Open("Inventory", {
 			mode = "fusion",
 			slot = slot,

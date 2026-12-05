@@ -88,6 +88,75 @@ function ConnectionNotice.new(props: Props): ConnectionNotice
 		}),
 	})
 
+	-- Arvore de UI: raiz, spinner, offline.
+	local spinnerRoot: Frame
+	local offlineRoot: Frame
+
+	local function buildUI(): ()
+		local spinner = Create.new("Frame", {
+			Name = "Spinner",
+			Size = UDim2.fromOffset(36, 36),
+			Position = UDim2.fromScale(0.5, 0.5),
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			BackgroundTransparency = 1,
+		}, {
+			Create.new("UIListLayout", {
+				FillDirection = Enum.FillDirection.Horizontal,
+				Padding = UDim.new(0, 6),
+				SortOrder = Enum.SortOrder.LayoutOrder,
+				VerticalAlignment = Enum.VerticalAlignment.Center,
+			}),
+			Create.new("TextLabel", {
+				Name = "Dot",
+				Size = UDim2.fromOffset(10, 10),
+				BackgroundColor3 = Colors.Text,
+				BorderSizePixel = 0,
+			}),
+			Create.new("TextLabel", {
+				Name = "Dot",
+				Size = UDim2.fromOffset(10, 10),
+				BackgroundColor3 = Colors.Text,
+				BackgroundTransparency = 0.3,
+				BorderSizePixel = 0,
+			}),
+			Create.new("TextLabel", {
+				Name = "Dot",
+				Size = UDim2.fromOffset(10, 10),
+				BackgroundColor3 = Colors.Text,
+				BackgroundTransparency = 0.6,
+				BorderSizePixel = 0,
+			}),
+		})
+		spinnerRoot = spinner
+
+		local offline = Create.new("Frame", {
+			Name = "Offline",
+			Size = UDim2.fromScale(1, 1),
+			Position = UDim2.new(0, 0, 0, 0),
+			AnchorPoint = Vector2.new(0, 0),
+			BackgroundTransparency = 1,
+			Visible = false,
+		}, {
+			Create.Label({
+				Name = "Text",
+				Size = UDim2.new(1, -Spacing.Space.XL * 2, 1, 0),
+				Position = UDim2.fromOffset(Spacing.Space.XL, 0),
+				Text = Strings.Connection.Failed,
+				TextWrapped = true,
+				Font = Typography.Fonts.Strong,
+				TextSize = Typography.Sizes.Body,
+				TextColor3 = Colors.TextOnColor,
+			}),
+		})
+		offlineRoot = offline
+
+		for _, child in { spinnerRoot, offlineRoot } do
+			child.Parent = root
+		end
+	end
+
+	buildUI()
+
 	local self = {} :: ConnectionNotice
 	self.Instance = root
 
@@ -98,6 +167,8 @@ function ConnectionNotice.new(props: Props): ConnectionNotice
 		started = true
 		cancel = schedule(TIMEOUT_SECONDS, function()
 			if not resolved then
+				spinnerRoot.Visible = false
+				offlineRoot.Visible = true
 				root.Visible = true
 				warnLog(`Hatch Dino: no state from the server after {TIMEOUT_SECONDS}s`)
 			end
@@ -114,6 +185,8 @@ function ConnectionNotice.new(props: Props): ConnectionNotice
 			stop()
 			cancel = nil
 		end
+		spinnerRoot.Visible = false
+		offlineRoot.Visible = false
 		root.Visible = false
 		log(ConnectionNotice.LOG_READY)
 	end

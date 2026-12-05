@@ -5,34 +5,52 @@ return function(T, Harness)
 	local Elements = sandbox.require("ReplicatedStorage/Shared/Config/Elements")
 
 	local IDS = {
+		-- Common (8)
 		"mossling",
 		"pebbletop",
 		"puddlesnout",
 		"cindertail",
+		"briarwhisk",
+		"flintpaw",
+		"sparkfin",
+		"emberkit",
+		-- Rare (8)
 		"thornback",
 		"cragjaw",
 		"rippleclaw",
 		"emberhorn",
+		"vinecrest",
+		"ironbeak",
+		"frostbite",
+		"flarewing",
+		-- Epic (5)
 		"abyssfin",
 		"stonecrown",
+		"stormscale",
+		"lavarock",
+		"barkwarden",
+		-- Legendary (5)
 		"worldroot",
 		"solarex",
+		"tidebringer",
+		"titanstone",
+		"auroravine",
 	}
 	local RARITY_PRODUCTION = { Common = 1, Rare = 4, Epic = 15, Legendary = 50 }
-	local RARITY_COUNT = { Common = 4, Rare = 4, Epic = 2, Legendary = 2 }
+	local RARITY_COUNT = { Common = 8, Rare = 8, Epic = 5, Legendary = 5 }
 
-	T.test("especies: exatamente as 12 do GDD, com ids exatos", function()
+	T.test("especies: exatamente as 26 catalogadas, com ids exatos", function()
 		local count = 0
 		for id in Species.ById do
 			count += 1
 			T.ok(table.find(IDS, id) ~= nil, `id inesperado {id}`)
 		end
-		T.eq(count, 12)
+		T.eq(count, 26)
 		for _, id in IDS do
 			T.ok(Species.ById[id] ~= nil, `falta {id}`)
 			T.eq(Species.ById[id].id, id)
 		end
-		T.eq(#Species.List, 12)
+		T.eq(#Species.List, 26)
 	end)
 
 	T.test("especies: campos obrigatorios validos", function()

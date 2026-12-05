@@ -9,4 +9,5 @@ return table.freeze({
 	StatePatch = "StatePatch",
 	GameEvent = "GameEvent",
 	BattleEvent = "BattleEvent",
+	BattleStart = "BattleStart",
 })

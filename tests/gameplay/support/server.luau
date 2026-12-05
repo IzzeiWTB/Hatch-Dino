@@ -52,12 +52,30 @@ function Support.new(Harness, options)
 		config[name] = value
 	end
 	ctx.DataService.Configure(config)
+	-- O timeout de turno da batalha usa o mesmo relogio: o teste dispara com runDelayed.
+	local battleService = ctx.svc.BattleService
+	if battleService ~= nil then
+		battleService.Configure({
+			delay = function(seconds, callback)
+				table.insert(ctx.delayed, { seconds = seconds, callback = callback })
+			end,
+		})
+	end
 	ctx.Bootstrap.Run(services)
 
 	if not options.limited then
 		local dataService = ctx.DataService
 		local remotes = {}
-		for _, name in { "ActionRequest", "ActionResult", "StateSnapshot", "StatePatch", "GameEvent", "BattleEvent" } do
+		local remoteNames = {
+			"ActionRequest",
+			"ActionResult",
+			"StateSnapshot",
+			"StatePatch",
+			"GameEvent",
+			"BattleStart",
+			"BattleEvent",
+		}
+		for _, name in remoteNames do
 			remotes[name] = sandbox.replicatedStorage:FindFirstChild("Remotes"):FindFirstChild(name)
 		end
 		ctx.ActionRouter.Default():Configure({

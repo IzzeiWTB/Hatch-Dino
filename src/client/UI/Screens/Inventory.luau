@@ -470,22 +470,27 @@ function Inventory.new(deps: Dependencies): Inventory
 				rebuild()
 			end
 		end),
-		-- Reage a level up: atualiza diretamente o card do dino (sem rebuild completo).
-		deps.GameEvent.GameEvent:Connect(function(event: any)
-			if shown and event.kind == "levelUp" then
-				local card = cards[event.payload.dinoId]
-				if card and event.payload.level then
-					local state = store:GetState()
-					local dino = state and state.dinos[event.payload.dinoId]
-					if dino then
-						local info = DinoList.speciesInfo(dino.speciesId)
-						local element = Strings.Elements[info.element] or info.element
-						card:SetSubtitle(`{string.format(Strings.Common.Level, event.payload.level)} - {element}`)
+	}
+	-- Reage a level up: atualiza diretamente o card do dino (sem rebuild completo).
+	if deps.GameEvent then
+		table.insert(
+			connections,
+			deps.GameEvent.GameEvent:Connect(function(event: any)
+				if shown and event.kind == "levelUp" then
+					local card = cards[event.payload.dinoId]
+					if card and event.payload.level then
+						local state = store:GetState()
+						local dino = state and state.dinos[event.payload.dinoId]
+						if dino then
+							local info = DinoList.speciesInfo(dino.speciesId)
+							local element = Strings.Elements[info.element] or info.element
+							card:SetSubtitle(`{string.format(Strings.Common.Level, event.payload.level)} - {element}`)
+						end
 					end
 				end
-			end
-		end),
-	}
+			end)
+		)
+	end
 
 	local self = {} :: Inventory
 	self.Instance = window.Instance

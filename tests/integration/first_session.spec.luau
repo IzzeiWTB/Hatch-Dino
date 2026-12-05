@@ -136,6 +136,8 @@ return function(T, Harness)
 				return sandbox.now
 			end,
 			GameEvent = ctx.remote("GameEvent"),
+			BattleStart = ctx.remote("BattleStart"),
+			BattleEvent = ctx.remote("BattleEvent"),
 			Schedule = function(seconds, fn)
 				table.insert(queue, { at = clock + seconds, fn = fn })
 			end,

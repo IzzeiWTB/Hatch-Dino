@@ -48,15 +48,15 @@ function Schema.boolean(): Validator
 	end
 end
 
-function Schema.string(maxLength: number): Validator
+function Schema.string(maxLength: number?): Validator
 	return function(value)
 		if type(value) ~= "string" then
 			return false, "expected a string"
 		end
-		if #value > maxLength then
+		if maxLength ~= nil and #value > maxLength then
 			return false, "string too long"
 		end
-		return true
+		return true, nil
 	end
 end
 

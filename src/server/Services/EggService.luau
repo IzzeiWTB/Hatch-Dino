@@ -14,6 +14,7 @@ local Eggs = require(ReplicatedStorage.Shared.Config.Eggs)
 local StatFormula = require(ReplicatedStorage.Shared.Config.StatFormula)
 local Guid = require(ReplicatedStorage.Shared.Modules.Guid)
 local Schema = require(ReplicatedStorage.Shared.Modules.Schema)
+local Signal = require(ReplicatedStorage.Shared.Modules.Signal)
 local Types = require(ReplicatedStorage.Shared.Types)
 
 local ActionRouter = require(script.Parent.Parent.Net.ActionRouter)
@@ -22,6 +23,9 @@ local DinoService = require(script.Parent.DinoService)
 
 local EggService = {}
 EggService.Name = "EggService"
+
+-- Sinal disparado apos um ovo chocar com sucesso: (player, speciesId)
+EggService.Hatched = Signal.new()
 
 export type Generator = { NextInteger: (self: any, min: number, max: number) -> number, [any]: any }
 
@@ -159,6 +163,7 @@ function EggService.Hatch(player: Player, eggId: string): (boolean, string, { [s
 
 	-- Ponto critico: pede o save (agrupado, sem ceder). A resposta nao espera o DataStore.
 	DataService.RequestSave(player)
+	EggService.Hatched:Fire(player, speciesId)
 	return true, ErrorCodes.OK, { dinoId = dino.id, speciesId = speciesId }
 end
 

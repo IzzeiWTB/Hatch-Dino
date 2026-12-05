@@ -13,7 +13,11 @@ local Actions = require(ReplicatedStorage.Shared.Constants.Actions)
 local GameEventController = require(Client.Controllers.GameEventController)
 local NavigationController = require(Client.Controllers.NavigationController)
 local Create = require(UI.Components.Create)
+local Battle = require(UI.Screens.Battle)
 local DinoDetails = require(UI.Screens.DinoDetails)
+local DinoDex = require(UI.Screens.DinoDex)
+local DinoDexDetails = require(UI.Screens.DinoDexDetails)
+local DinoDexRewards = require(UI.Screens.DinoDexRewards)
 local Fusion = require(UI.Screens.Fusion)
 local Hatch = require(UI.Screens.Hatch)
 local HatchReveal = require(UI.Screens.HatchReveal)
@@ -33,6 +37,9 @@ export type Dependencies = {
 	Toast: any, -- Components/Toast
 	GetServerTime: () -> number,
 	GameEvent: any, -- RemoteEvent
+	-- Remotes da batalha: o servidor empurra o inicio e os eventos de turno.
+	BattleStart: any,
+	BattleEvent: any,
 	-- Agendador da animacao de abertura (padrao: task.delay). Injetavel nos testes.
 	Schedule: HatchReveal.Schedule?,
 }
@@ -51,6 +58,8 @@ local VALID_PROPS = {
 	"Toast",
 	"GetServerTime",
 	"GameEvent",
+	"BattleStart",
+	"BattleEvent",
 	"Schedule",
 }
 
@@ -74,12 +83,30 @@ function Mount.new(deps: Dependencies): Mount
 	})
 
 	local offlineReward = OfflineReward.new({ Parent = root })
-	local gameEventController = GameEventController.new({ GameEvent = deps.GameEvent, OfflineReward = offlineReward, Navigation = navigation, Toast = toast })
+	local gameEventController = GameEventController.new({
+		GameEvent = deps.GameEvent,
+		OfflineReward = offlineReward,
+		Navigation = navigation,
+		Toast = toast,
+	})
 
-	local inventory = Inventory.new({ Parent = root, Store = store, Navigation = navigation, GameEvent = gameEventController })
+	local inventory =
+		Inventory.new({ Parent = root, Store = store, Navigation = navigation, GameEvent = gameEventController })
 
-	local dinoDetails = DinoDetails.new({ Parent = root, Store = store, Net = net, Navigation = navigation, GameEvent = gameEventController })
-	local fusion = Fusion.new({ Parent = root, Store = store, Net = net, Navigation = navigation, GameEvent = gameEventController })
+	local dinoDetails = DinoDetails.new({
+		Parent = root,
+		Store = store,
+		Net = net,
+		Navigation = navigation,
+		GameEvent = gameEventController,
+	})
+	local fusion = Fusion.new({
+		Parent = root,
+		Store = store,
+		Net = net,
+		Navigation = navigation,
+		GameEvent = gameEventController,
+	})
 	local nestPanel = NestPanel.new({
 		Parent = root,
 		Store = store,
@@ -111,7 +138,29 @@ function Mount.new(deps: Dependencies): Mount
 	})
 	local shop =
 		Shop.new({ Parent = root, Store = store, Net = net, Navigation = navigation, Toast = toast, Odds = odds })
-	local upgrades = Upgrades.new({ Parent = root, Store = store, Net = net, Navigation = navigation, Toast = toast, GameEvent = gameEventController })
+	local upgrades = Upgrades.new({
+		Parent = root,
+		Store = store,
+		Net = net,
+		Navigation = navigation,
+		Toast = toast,
+		GameEvent = gameEventController,
+	})
+	local battle = Battle.new({
+		Parent = root,
+		Store = store,
+		Net = net,
+		Navigation = navigation,
+		Toast = toast,
+		GetServerTime = deps.GetServerTime,
+		BattleStart = deps.BattleStart,
+		BattleEvent = deps.BattleEvent,
+	})
+	local dinoDex = DinoDex.new({ Parent = root, Store = store, Net = net, Navigation = navigation, Toast = toast })
+	local dinoDexDetails =
+		DinoDexDetails.new({ Parent = root, Store = store, Net = net, Navigation = navigation, Toast = toast })
+	local dinoDexRewards =
+		DinoDexRewards.new({ Parent = root, Store = store, Net = net, Navigation = navigation, Toast = toast })
 	navigation:Register(ScreenIds.Inventory, inventory)
 	navigation:Register(ScreenIds.DinoDetails, dinoDetails)
 	navigation:Register(ScreenIds.Fusion, fusion)
@@ -119,6 +168,10 @@ function Mount.new(deps: Dependencies): Mount
 	navigation:Register(ScreenIds.Hatch, hatch)
 	navigation:Register(ScreenIds.Shop, shop)
 	navigation:Register(ScreenIds.Upgrades, upgrades)
+	navigation:Register(ScreenIds.BattleArena, battle)
+	navigation:Register(ScreenIds.DinoDex, dinoDex)
+	navigation:Register(ScreenIds.DinoDexDetails, dinoDexDetails)
+	navigation:Register(ScreenIds.DinoDexRewards, dinoDexRewards)
 
 	return { Hud = hud, Reveal = reveal, OfflineReward = offlineReward }
 end

@@ -655,6 +655,8 @@ return function(T, Harness)
 		T.eq(data.dinos.d1.xp, 5)
 		T.eq(data.dinos.d2.level, 30)
 		T.eq(data.dinos.d2.xp, 0)
+		-- O save real tem todos os campos do registro; o reconcile completa o que falta.
+		server.PlayerData.reconcile(data, 1000)
 		T.eq((server.PlayerData.validate(data)), true)
 	end)
 

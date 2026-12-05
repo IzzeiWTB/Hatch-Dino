@@ -8,7 +8,6 @@ return function(T, Harness)
 	local Npcs = sandbox.require("ReplicatedStorage/Shared/Config/Npcs")
 	local Species = sandbox.require("ReplicatedStorage/Shared/Config/Species")
 	local Skills = sandbox.require("ReplicatedStorage/Shared/Config/Skills")
-	local StatFormula = sandbox.require("ReplicatedStorage/Shared/Config/StatFormula")
 	local Economy = sandbox.require("ReplicatedStorage/Shared/Config/Economy")
 	local BattleConfig = sandbox.require("ReplicatedStorage/Shared/Config/Battle")
 
@@ -202,7 +201,22 @@ return function(T, Harness)
 		T.eq(result.winnerSide, "B")
 		T.eq(result.rewards.coins, 0)
 		T.eq(#result.defeatedEnemies, 0)
-		T.eq(result.rewards.dinoXp.d1, 0)
+		-- Sem inimigo derrotado nao ha XP: a entrada some do mapa em vez de valer 0
+		-- (um XP 0 era recusado na validacao da concessao e derrubava o grant inteiro).
+		T.eq(result.rewards.dinoXp.d1, nil)
+	end)
+
+	T.test("recompensas: derrota sem inimigo derrotado nao gera XP 0", function()
+		local npc = Npcs.ById.volcano_warden
+		local outcome = fight(weakTeam(), npc, 8)
+		T.eq(outcome.winnerSide, "B")
+		local result = Rewards.compute(outcome, "A", npc)
+		T.eq(result.rewards.coins, 0)
+		T.eq(result.rewards.food, 0)
+		-- Nenhum valor 0 no mapa de XP: a concessao valida tudo ou nada.
+		for dinoId, xp in result.rewards.dinoXp do
+			T.ok(xp > 0, `XP de {dinoId} tem de ser positivo`)
+		end
 	end)
 
 	T.test("recompensas: sem NPC (treino/PvP) so ha XP e grantId e estavel por batalha", function()

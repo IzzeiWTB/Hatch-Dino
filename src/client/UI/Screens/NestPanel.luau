@@ -438,13 +438,18 @@ function NestPanel.new(deps: Dependencies): NestPanel
 				refresh()
 			end
 		end),
-		-- Reage a level up: pulsa o traitLabel se o dino do ninho subir.
-		deps.GameEvent.GameEvent:Connect(function(event: any)
-			if shown and event.kind == "levelUp" and event.payload.dinoId == nestDinoId then
-				Tween.pop(traitLabel, 1.15)
-			end
-		end),
 	}
+	-- Reage a level up: pulsa o traitLabel se o dino do ninho subir.
+	if deps.GameEvent then
+		table.insert(
+			connections,
+			deps.GameEvent.GameEvent:Connect(function(event: any)
+				if shown and event.kind == "levelUp" and event.payload.dinoId == nestDinoId then
+					Tween.pop(traitLabel, 1.15)
+				end
+			end)
+		)
+	end
 	local stopTicker: (() -> ())? = nil
 
 	local self = {} :: NestPanel

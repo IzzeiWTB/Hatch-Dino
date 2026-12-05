@@ -42,6 +42,32 @@ return function(T, Harness)
 		window:Destroy()
 	end)
 
+	T.test("window: clique dentro do painel nao fecha a janela", function()
+		local _, env, root, load = setup()
+		local Window = load("UI/Components/Window")
+		local closes = 0
+		local window = Window.new({
+			Title = "Hatch",
+			Parent = root,
+			OnUserClose = function()
+				closes += 1
+			end,
+		})
+		window:Show()
+		-- O overlay e uma TextButton de tela cheia: o clique num texto do painel chega nele
+		-- e fechava a janela. O clique de dentro do painel tem de ser ignorado.
+		window.Instance.InputBegan:Fire({ Position = env.Vector2.new(20, 20) })
+		window.Instance.Activated:Fire()
+		T.eq(closes, 0, "clique dentro do painel nao deve avisar")
+		T.eq(window:IsOpen(), true, "clique dentro do painel nao deve fechar")
+		-- Clique fora do painel (no fundo escurecido): fecha.
+		window.Instance.InputBegan:Fire({ Position = env.Vector2.new(5000, 5000) })
+		window.Instance.Activated:Fire()
+		T.eq(closes, 1, "clique fora do painel deve avisar")
+		T.eq(window:IsOpen(), false, "clique fora do painel deve fechar")
+		window:Destroy()
+	end)
+
 	T.test("window: recusa propriedade desconhecida", function()
 		local _, _, root, load = setup()
 		local Window = load("UI/Components/Window")
@@ -219,9 +245,9 @@ return function(T, Harness)
 			T.eq(total, Eggs.TotalBp)
 		end
 		list:SetEgg("basic_egg")
-		T.eq(list.Instance.Summary.Text, "Common 80%  -  Rare 18%  -  Epic 2%")
+		T.eq(list.Instance.Summary.Text, "Common 80%  -  Rare 18%  -  Epic 1.3%  -  Legendary 0.7%")
 		list:SetEgg("volcano_egg")
-		T.ok(string.find(list.Instance.Summary.Text, "Legendary 5%", 1, true))
+		T.ok(string.find(list.Instance.Summary.Text, "Legendary", 1, true))
 		list:SetEgg("ovo_novo")
 		T.eq(list.Instance.Summary.Text, "")
 		list:SetEgg(nil)

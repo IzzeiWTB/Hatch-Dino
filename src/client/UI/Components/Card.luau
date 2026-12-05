@@ -205,7 +205,7 @@ function Card.new(props: Props): Card
 			favoriteStar = Create.Label({
 				Name = "FavoriteStar",
 				Size = UDim2.fromOffset(28, 28),
-				Position = UDim2.new(0, Spacing.Space.XS, 0, Spacing.Space.XS),
+				Position = UDim2.fromOffset(Spacing.Space.XS, Spacing.Space.XS),
 				Text = "\u{2605}", -- estrela preenchida
 				Font = Typography.Fonts.Heading,
 				TextSize = 20,

@@ -39,6 +39,20 @@ return function(T, Harness)
 
 	-- PlayerData -------------------------------------------------------------------------------
 
+	-- Registro de dinossauro completo: o save real sempre tem todos os campos.
+	local function dinoRecord(id: string, speciesId: string?)
+		return {
+			id = id,
+			speciesId = speciesId or "mossling",
+			level = 1,
+			xp = 0,
+			individual = { hp = 0, attack = 0, defense = 0, speed = 0 },
+			skillIds = {},
+			obtainedAt = 1,
+			favorite = false,
+		}
+	end
+
 	T.test("playerdata: padroes seguem a economia e o schema atual", function()
 		local sandbox = Harness.new()
 		local PlayerData = sandbox.require(PLAYER_DATA)
@@ -94,7 +108,7 @@ return function(T, Harness)
 		local PlayerData = Harness.new().require(PLAYER_DATA)
 		local function withDino()
 			local data = PlayerData.new(1)
-			data.dinos.d1 = { id = "d1", speciesId = "mossling", level = 1, xp = 0 }
+			data.dinos.d1 = dinoRecord("d1")
 			return data
 		end
 		local data = withDino()
@@ -124,7 +138,7 @@ return function(T, Harness)
 	T.test("playerdata: validate limita equipe, ovos e dinossauros", function()
 		local PlayerData = Harness.new().require(PLAYER_DATA)
 		local function dino(id)
-			return { id = id, speciesId = "mossling", level = 1, xp = 0 }
+			return dinoRecord(id)
 		end
 		local data = PlayerData.new(1)
 		for _, id in { "a", "b", "c", "d" } do
@@ -155,6 +169,119 @@ return function(T, Harness)
 		T.eq((PlayerData.validate(data)), false, "dinossauros acima do limite")
 		data.dinos.d501 = nil
 		T.eq((PlayerData.validate(data)), true)
+	end)
+
+	T.test("playerdata: reconcile completa registros antigos de dino e ovo", function()
+		local PlayerData = Harness.new().require(PLAYER_DATA)
+		local data = PlayerData.new(1)
+		-- Save de uma versao antiga: sem favorito, sem stats individuais, sem data.
+		data.dinos.old = { id = "old", speciesId = "mossling", level = 2, xp = 10 }
+		data.eggs.old = { id = "old", eggTypeId = "basic_egg" }
+		PlayerData.reconcile(data, 500)
+		T.eq(data.dinos.old.favorite, false)
+		T.eq(data.dinos.old.individual.hp, 0)
+		T.deepEq(data.dinos.old.skillIds, {})
+		T.eq(data.dinos.old.obtainedAt, 500)
+		T.eq(data.eggs.old.state, "stored")
+		local ok, reason = PlayerData.validate(data)
+		T.ok(ok, reason)
+	end)
+
+	T.test("playerdata: validate recusa numero corrompido (NaN, infinito) em qualquer campo", function()
+		local PlayerData = Harness.new().require(PLAYER_DATA)
+		local function refuse(change: (any) -> (), label: string)
+			local data = PlayerData.new(1)
+			change(data)
+			T.eq((PlayerData.validate(data)), false, label)
+		end
+		refuse(function(data)
+			data.dinos.d1 = dinoRecord("d1")
+			data.dinos.d1.xp = 0 / 0
+		end, "xp do dino e NaN")
+		refuse(function(data)
+			data.dinos.d1 = dinoRecord("d1")
+			data.dinos.d1.xp = math.huge
+		end, "xp do dino e infinito")
+		refuse(function(data)
+			data.dinos.d1 = dinoRecord("d1")
+			data.dinos.d1.xp = "10"
+		end, "xp do dino e texto")
+		refuse(function(data)
+			data.dinos.d1 = dinoRecord("d1")
+			data.dinos.d1.individual.hp = 11
+		end, "stat individual acima do maximo")
+		refuse(function(data)
+			data.dinos.d1 = dinoRecord("d1")
+			data.dinos.d1.individual.hp = 1.5
+		end, "stat individual fracionado")
+		refuse(function(data)
+			data.dinos.d1 = dinoRecord("d1")
+			data.dinos.d1.skillIds = { 42 }
+		end, "habilidade com id numerico")
+		refuse(function(data)
+			data.dinos.d1 = dinoRecord("d1")
+			data.dinos.d1.favorite = "sim"
+		end, "favorito com tipo errado")
+		refuse(function(data)
+			data.dinos.d1 = dinoRecord("d1")
+			data.dinos.d1.obtainedAt = 0 / 0
+		end, "obtainedAt e NaN")
+		refuse(function(data)
+			data.stats.battlesWon = math.huge
+		end, "contador de batalhas e infinito")
+		refuse(function(data)
+			data.stats.seasonBest.s1 = 0 / 0
+		end, "melhor temporada e NaN")
+		refuse(function(data)
+			data.settings.musicVolume = 2
+		end, "volume fora de 0 a 1")
+		refuse(function(data)
+			data.settings.fastHatch = "sim"
+		end, "flag de ajustes com tipo errado")
+		refuse(function(data)
+			data.tutorial.step = -1
+		end, "passo do tutorial negativo")
+		refuse(function(data)
+			data.tutorial.rewarded.step1 = "sim"
+		end, "recompensa do tutorial com tipo errado")
+		refuse(function(data)
+			data.upgrades.production = 1.5
+		end, "nivel de melhoria fracionado")
+		refuse(function(data)
+			data.island.expansions.island_2 = "sim"
+		end, "expansao com tipo errado")
+		refuse(function(data)
+			data.island.nests.nest_1.lastCollectedAt = 0 / 0
+		end, "carimbo do ninho e NaN")
+		refuse(function(data)
+			data.island.nests.nest_1.unlocked = 1
+		end, "ninho desbloqueado com tipo errado")
+		refuse(function(data)
+			data.dex.discovered.mossling = "sim"
+		end, "dex com flag errada")
+		refuse(function(data)
+			data.cosmetics.owned.hat = "sim"
+		end, "cosmetico com flag errada")
+		refuse(function(data)
+			data.meta.lastSeenAt = 0 / 0
+		end, "meta com NaN")
+		refuse(function(data)
+			data.grants = { 42 }
+		end, "grant com id numerico")
+		refuse(function(data)
+			data.eggs.e1 = { id = "e1", eggTypeId = "basic_egg", state = "pronto" }
+		end, "estado de ovo desconhecido")
+		refuse(function(data)
+			data.eggs.e1 = { id = "e1", eggTypeId = "basic_egg", state = "incubating", hatchAt = 0 / 0 }
+		end, "ovo com hatchAt em NaN")
+	end)
+
+	T.test("playerdata: validate aceita o registro completo de um dinossauro", function()
+		local PlayerData = Harness.new().require(PLAYER_DATA)
+		local data = PlayerData.new(1)
+		data.dinos.d1 = dinoRecord("d1")
+		local ok, reason = PlayerData.validate(data)
+		T.ok(ok, reason)
 	end)
 
 	T.test("playerdata: toPublic omite grants e meta e copia profundamente", function()

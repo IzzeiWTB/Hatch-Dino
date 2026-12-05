@@ -92,9 +92,9 @@ return function(T, Harness)
 		T.eq(first, drops[1].speciesId)
 		local last = ctx.Egg.Roll("basic_egg", stub({ 10000, 0, 0, 0, 0 }))
 		T.eq(last, drops[#drops].speciesId)
-		-- 2000 e o ultimo ponto da primeira especie; 2001 ja e a segunda.
-		T.eq(ctx.Egg.Roll("basic_egg", stub({ 2000, 0, 0, 0, 0 })), drops[1].speciesId)
-		T.eq(ctx.Egg.Roll("basic_egg", stub({ 2001, 0, 0, 0, 0 })), drops[2].speciesId)
+		-- 1500 e o ultimo ponto da primeira especie; 1501 ja e a segunda.
+		T.eq(ctx.Egg.Roll("basic_egg", stub({ 1500, 0, 0, 0, 0 })), drops[1].speciesId)
+		T.eq(ctx.Egg.Roll("basic_egg", stub({ 1501, 0, 0, 0, 0 })), drops[2].speciesId)
 	end)
 
 	T.test("ovo: individual fica entre 0 e IndividualMax e cobre os extremos", function()
@@ -233,7 +233,7 @@ return function(T, Harness)
 		ctx.request(player, ctx.Actions.StartIncubation, { eggId = id, slot = 1 })
 		ctx.advance(30)
 		local result = ctx.request(player, ctx.Actions.HatchEgg, { eggId = id })
-		T.eq(result.data.speciesId, "stonecrown")
+		T.eq(result.data.speciesId, "solarex")
 		T.deepEq(
 			ctx.data(player).dinos[result.data.dinoId].individual,
 			{ hp = 10, attack = 0, defense = 5, speed = 10 }

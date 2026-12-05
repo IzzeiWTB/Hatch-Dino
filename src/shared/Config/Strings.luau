@@ -55,6 +55,11 @@ Strings.Errors = {
 	DINO_IN_NEST_MERGE = "Remove the dino from its nest first.",
 	MAX_LEVEL_MERGE = "Both dinos must be below max level to fuse.",
 	INSUFFICIENT_GEMS_MERGE = "Not enough Gems for fusion.",
+
+	-- DinoDex
+	REWARD_ALREADY_CLAIMED = "You already claimed that reward.",
+	REWARD_NOT_UNLOCKED = "This reward isn't available yet.",
+	REWARD_REQUIREMENT_NOT_MET = "You haven't met the requirements for this reward.",
 } :: { [string]: string }
 
 -- Codigos gerados no proprio cliente (Core/Net). Nunca vem do servidor.
@@ -91,6 +96,9 @@ Strings.Screens = {
 	Rankings = "Rankings",
 	Shop = "Shop",
 	Settings = "Settings",
+	DinoDex = "DinoDex",
+	DinoDexDetails = "Dino Details",
+	DinoDexRewards = "Rewards",
 	NestPanel = "Nest",
 	Fusion = "Fusion",
 } :: { [string]: string }
@@ -105,6 +113,7 @@ Strings.Hud = {
 	Battle = "Battle",
 	Shop = "Shop",
 	Upgrades = "Upgrades",
+	Dex = "Dex",
 	ComingSoon = "%s is coming soon!",
 	ConnectionLost = "Reconnecting to the server...",
 }
@@ -288,10 +297,49 @@ Strings.Upgrades = {
 	Cost = "%s Coins",
 	Maxed = "Maxed",
 	MaxedDesc = "Fully upgraded!",
+	LevelUp = "Upgraded to Lv %d!",
 	Loading = "Loading upgrades...",
 	production = "Production",
 	incubator = "Incubator",
 } :: { [string]: string }
+
+Strings.Dex = {
+	Title = "DinoDex",
+	Loading = "Loading the DinoDex...",
+	Discovered = "%d / %d",
+	FilterAll = "All",
+	FilterElement = "Element",
+	FilterRarity = "Rarity",
+	Rewards = "Rewards",
+	Claim = "Claim",
+	Claimed = "Claimed",
+	Locked = "Locked",
+	Available = "Available",
+	RewardAmount = "%d %s",
+	RewardGranted = "Claimed %d %s!",
+	UnknownSpecies = "???",
+	SpeciesDetails = "Species Details",
+	Undiscovered = "This species hasn't been discovered yet.",
+	FirstDiscovery = "First discovery!",
+	CompleteElement = "All %s species discovered!",
+	CompleteRarity = "All %s species discovered!",
+	CompleteDex = "DinoDex complete!",
+	Skills = "Skills",
+	SkillBasic = "Basic",
+	SkillSpecial = "Special",
+	SkillPower = "Power %d",
+	BaseStats = "Base Stats",
+	Stats = "Stats",
+	HP = "HP",
+	ATK = "ATK",
+	DEF = "DEF",
+	SPD = "SPD",
+	HatchedFrom = "Hatched from %s egg",
+	EggOrigin = "Found in: %s",
+	Element = "Element",
+	Rarity = "Rarity",
+	Unknown = "???",
+}
 
 Strings.OfflineReward = {
 	Title = "Welcome back!",

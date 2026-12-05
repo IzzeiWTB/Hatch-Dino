@@ -23,4 +23,8 @@ return table.freeze({
 	-- Dinossauros
 	FavoriteDino = "FavoriteDino",
 	MergeDinos = "MergeDinos",
+
+	-- DinoDex
+	GetDexState = "GetDexState",
+	ClaimDexReward = "ClaimDexReward",
 })

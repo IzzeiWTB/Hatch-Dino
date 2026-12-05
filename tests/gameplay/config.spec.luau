@@ -10,7 +10,7 @@ return function(T, Harness)
 	local Economy = sandbox.require("ReplicatedStorage/Shared/Config/Economy")
 
 	T.test("ovos: a soma das chances de cada ovo e exatamente 100%", function()
-		T.eq(#Eggs.List, 3)
+		T.eq(#Eggs.List, 4)
 		for _, egg in Eggs.List do
 			local total = 0
 			for _, drop in egg.drops do
@@ -43,9 +43,21 @@ return function(T, Harness)
 			end
 			return result
 		end
-		T.deepEq(byRarity("basic_egg"), { Common = 8000, Rare = 1800, Epic = 200 })
-		T.deepEq(byRarity("forest_egg"), { Common = 5500, Rare = 3500, Epic = 900, Legendary = 100 })
-		T.deepEq(byRarity("volcano_egg"), { Common = 3000, Rare = 4500, Epic = 2000, Legendary = 500 })
+		local function check(eggId, expected)
+			local actual = byRarity(eggId)
+			for rarity, expectedBp in expected do
+				T.eq(actual[rarity], expectedBp, `{eggId}.{rarity}`)
+			end
+			local total = 0
+			for _, bp in actual do
+				total += bp
+			end
+			T.eq(total, Eggs.TotalBp, `{eggId} total`)
+		end
+		check("basic_egg", { Common = 8000, Rare = 1800, Epic = 130, Legendary = 70 })
+		check("forest_egg", { Common = 4100, Rare = 4200, Epic = 1325, Legendary = 375 })
+		check("volcano_egg", { Common = 2000, Rare = 2800, Epic = 3400, Legendary = 1800 })
+		check("crystal_egg", { Epic = 2500, Legendary = 7500 })
 	end)
 
 	T.test("xp: a curva gera 20, 35, 55, 80", function()

@@ -47,6 +47,7 @@ local NAV: { NavEntry } = {
 	{ id = ScreenIds.BattleArena, text = Strings.Hud.Battle, variant = "danger" },
 	{ id = ScreenIds.Shop, text = Strings.Hud.Shop, variant = "info" },
 	{ id = ScreenIds.Upgrades, text = Strings.Hud.Upgrades, variant = "secondary" },
+	{ id = ScreenIds.DinoDex, text = Strings.Hud.Dex, variant = "primary" },
 }
 
 local VALID_PROPS = { "Parent", "Store", "Navigation", "Toast", "GetServerTime" }

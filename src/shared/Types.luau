@@ -76,6 +76,7 @@ export type PlayerData = {
 	stats: StatsData,
 	settings: SettingsData,
 	grants: { string },
+	dex: DexData,
 	meta: MetaData,
 }
 
@@ -91,6 +92,46 @@ export type PublicState = {
 	tutorial: TutorialData,
 	stats: StatsData,
 	settings: SettingsData,
+	dex: DexState,
+}
+
+export type DexData = {
+	discovered: { [string]: boolean },
+	unlocked: { [string]: boolean },
+	rewardsClaimed: { [string]: boolean },
+}
+
+export type DexProgress = {
+	total: number,
+	discovered: number,
+	byElement: { [string]: number },
+	byRarity: { [string]: number },
+}
+
+export type DexReward = {
+	id: string,
+	kind: string,
+	amount: number,
+	requirement: string,
+}
+
+export type DexEntryView = {
+	speciesId: string,
+	discovered: boolean,
+	unlocked: boolean,
+	claimed: boolean,
+}
+
+export type DexState = {
+	discovered: { [string]: boolean },
+	unlocked: { [string]: boolean },
+	rewardsClaimed: { [string]: boolean },
+}
+
+export type RewardDefinition = {
+	requirement: string,
+	kind: string,
+	amount: number,
 }
 
 export type Rewards = {
@@ -110,6 +151,55 @@ export type BattleResult = {
 	participantDinoIds: { string },
 	defeatedEnemies: { { speciesId: string, level: number } },
 	rewards: { coins: number, food: number, dinoXp: { [string]: number } },
+}
+
+-- Contrato da batalha visto pelo cliente: o servidor monta a view e a empurra pelos remotes
+-- BattleStart/BattleEvent. Cliente e servidor leem os mesmos tipos.
+
+export type BattleSide = "A" | "B"
+
+export type BattlePhase = "AWAITING_INPUT" | "RESOLVING" | "ENDED"
+
+export type UnitView = {
+	unitId: string,
+	side: BattleSide,
+	dinoId: string?,
+	speciesId: string,
+	level: number,
+	element: Element,
+	hp: number,
+	maxHp: number,
+	alive: boolean,
+	attack: number,
+	defense: number,
+	speed: number,
+	skillIds: { string },
+	cooldowns: { [string]: number },
+	guarding: boolean,
+	hasActed: boolean,
+}
+
+export type BattleView = {
+	battleId: string,
+	phase: BattlePhase,
+	round: number,
+	side: BattleSide,
+	own: { UnitView },
+	enemy: { UnitView },
+}
+
+export type BattleEvent = {
+	id: number,
+	type: "RoundStarted" | "Guard" | "Attack" | "Faint" | "BattleEnded",
+	round: number,
+	unitId: string?,
+	targetId: string?,
+	skillId: string?,
+	damage: number?,
+	effectiveness: ("strong" | "weak" | "neutral")?,
+	targetHp: number?,
+	winnerSide: BattleSide?,
+	reason: ("Defeat" | "MaxRounds" | "Forfeit")?,
 }
 
 return {}

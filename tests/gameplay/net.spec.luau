@@ -1,5 +1,5 @@
 return function(T, Harness)
-	local function setup(options)
+	local function setup()
 		local sandbox = Harness.new()
 		local ActionRouter = sandbox.require("ServerScriptService/Server/Net/ActionRouter")
 		local Remotes = sandbox.require("ServerScriptService/Server/Net/Remotes")

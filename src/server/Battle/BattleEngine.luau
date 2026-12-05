@@ -148,6 +148,7 @@ local function toView(unit: Unit, hasActed: boolean): BattleTypes.UnitView
 	return {
 		unitId = unit.unitId,
 		side = unit.side,
+		dinoId = unit.dinoId,
 		speciesId = unit.speciesId,
 		level = unit.level,
 		element = unit.element,

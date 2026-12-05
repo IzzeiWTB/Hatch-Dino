@@ -19,7 +19,7 @@ export type Dependencies = {
 }
 
 export type GameEventController = {
-	GameEvent: Signal.Signal<{ kind: string, payload: any }>,
+	GameEvent: Signal.Signal,
 	Handle: (self: GameEventController, event: any) -> boolean,
 	Destroy: (self: GameEventController) -> (),
 }
@@ -52,14 +52,10 @@ function GameEventController.new(deps: Dependencies): GameEventController
 		if event.kind == KIND_LEVEL_UP then
 			local level = event.payload.level
 			local dinoId = event.payload.dinoId
-			if type(level) ~= "number" or level < 1 or level ~= level or type(dinoId) ~= "string" then
+			if not isFinite(level) or level < 1 or type(dinoId) ~= "string" then
 				return false
 			end
-			deps.Toast:Show(
-				string.format(Strings.GameEvents.LevelUp, level),
-				"success",
-				3
-			)
+			deps.Toast:Show(string.format(Strings.GameEvents.LevelUp, level), "success", 3)
 			return true
 		end
 		if event.kind == KIND_OFFLINE_REWARD then

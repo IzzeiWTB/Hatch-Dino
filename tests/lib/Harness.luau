@@ -65,6 +65,15 @@ end
 
 Harness.newSignal = newSignal
 
+-- Espera tempo real. O sandbox do Lune so avanca o relogio quando o teste dispara o
+-- coracao do RunService, entao as animacoes que dependem de tempo real precisam desta espera.
+function Harness.wait(seconds: number)
+	local deadline = os.clock() + seconds
+	while os.clock() < deadline do
+		local _ = os.clock()
+	end
+end
+
 -- Arvore virtual ----------------------------------------------------------------------------------
 
 local Node = {}
@@ -278,19 +287,19 @@ local function newDataStore(backend, name: string, ordered: boolean)
 
 	function store:GetSortedAsync(ascending: boolean, pageSize: number)
 		begin("GetSortedAsync")
-		local ordered = {}
+		local rows = {}
 		for key, value in records do
-			table.insert(ordered, { key = key, value = decode(value) })
+			table.insert(rows, { key = key, value = decode(value) })
 		end
-		table.sort(ordered, function(a, b)
+		table.sort(rows, function(a, b)
 			if ascending then
 				return a.value < b.value
 			end
 			return a.value > b.value
 		end)
 		local page = {}
-		for index = 1, math.min(pageSize, #ordered) do
-			page[index] = ordered[index]
+		for index = 1, math.min(pageSize, #rows) do
+			page[index] = rows[index]
 		end
 		return {
 			IsFinished = true,
@@ -326,6 +335,10 @@ local function newFakeInstance()
 			function instance:FireAllClients(...)
 				table.insert(self.fired, { player = nil, args = { ... } })
 			end
+			function instance:FireServer(...)
+				table.insert(self.fired, { player = nil, args = { ... } })
+				self.OnServerEvent:Fire(...)
+			end
 		end
 
 		function instance:FindFirstChild(name: string)
@@ -353,12 +366,16 @@ end
 
 -- Sandbox -----------------------------------------------------------------------------------------
 
-function Harness.new(options: {
-	dataStoreBackend: any?,
-	now: number?,
-	studio: boolean?,
-	dataStoreUnavailable: boolean?,
-}?)
+function Harness.new(
+	options: {
+		dataStoreBackend: any?,
+		now: number?,
+		studio: boolean?,
+		dataStoreUnavailable: boolean?,
+		-- Monta o sandbox com cara de cliente: LocalPlayer com PlayerGui e a pasta Remotes.
+		client: boolean?,
+	}?
+)
 	local opts = options or {}
 	local sandbox = {
 		now = opts.now or 1800000000,
@@ -519,10 +536,19 @@ function Harness.new(options: {
 	end
 
 	-- Caminho no estilo "ReplicatedStorage/Shared/Modules/Xp".
-	function sandbox.require(path: string)
+	-- Com fresh = true, roda o modulo de novo, sem o cache: serve para testar idempotencia.
+	function sandbox.require(path: string, request: { fresh: boolean }?)
 		local node = dataModel
 		for _, segment in string.split(path, "/") do
 			node = node:FindFirstChild(segment) or error(`Harness path not found: {path} (at {segment})`)
+		end
+		if request ~= nil and request.fresh == true then
+			local file = rawget(node, "_file")
+			if not file then
+				error(`{node:GetFullName()} is not a ModuleScript`)
+			end
+			local chunk = luau.load(fs.readFile(file), { debugName = file, environment = environmentFor(node) })
+			return chunk()
 		end
 		return requireNode(node)
 	end
@@ -534,6 +560,27 @@ function Harness.new(options: {
 		end
 		table.insert(sandbox.players, player)
 		return player
+	end
+
+	-- Sandbox com cara de cliente: o jogador local com PlayerGui e a pasta Remotes, como no Studio.
+	if opts.client == true then
+		local playerGui = FakeInstance.new("Folder", nil)
+		playerGui.Name = "PlayerGui"
+		local localPlayer = {
+			Name = "Player",
+			UserId = 1,
+			WaitForChild = function(_self, name: string)
+				if name == "PlayerGui" then
+					return playerGui
+				end
+				error(`Infinite yield on {name}`)
+			end,
+		}
+		rawset(fakePlayers, "LocalPlayer", localPlayer)
+		sandbox.playerGui = playerGui
+		-- A pasta Remotes e criada pelo mesmo modulo que o servidor usa.
+		local remotesModule = sandbox.require("ServerScriptService/Server/Net/Remotes")
+		remotesModule.Setup(replicatedStorage)
 	end
 
 	sandbox.game = dataModel

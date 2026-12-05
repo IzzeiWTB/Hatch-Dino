@@ -34,4 +34,21 @@ function Rarity.get(rarity: string?): Style
 	return STYLES[rarity or ""] or STYLES.Common
 end
 
+-- Helpers para a interface.
+function Rarity.Background(rarity: string?): Color3
+	return Rarity.get(rarity).color
+end
+
+function Rarity.BackgroundDark(rarity: string?): Color3
+	return Rarity.get(rarity).dark
+end
+
+function Rarity.Text(rarity: string?): Color3
+	return if Rarity.rank(rarity) > 2 then Color3.new(1, 1, 1) else Color3.new(0.15, 0.15, 0.15)
+end
+
+function Rarity.Border(rarity: string?): Color3
+	return Rarity.get(rarity).color
+end
+
 return Rarity

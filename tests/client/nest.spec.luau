@@ -359,6 +359,7 @@ return function(T, Harness)
 	T.test("gameevents: levelUp mostra toast e dispara o sinal GameEvent", function()
 		local f = setup()
 		local GameEventController = f.load("Controllers/GameEventController")
+		local Navigation = f.load("Controllers/NavigationController")
 		local remote = { OnClientEvent = Harness.newSignal() }
 		local toasts = {}
 		local controller = GameEventController.new({
@@ -376,12 +377,12 @@ return function(T, Harness)
 			kind = "levelUp",
 			payload = { level = 5, dinoId = "abc-123" },
 		})
-		T.eq(#toasts, 1)
+		T.eq(#toasts, 1, "levelUp valido mostra toast")
 		T.eq(toasts[1], "Level up! Now Lv 5")
 		-- GameEvent signal deve ter sido disparado
 		local signalFired = false
 		controller.GameEvent:Connect(function(event)
-			if event.kind == "levelUp" and event.payload.level == 5 then
+			if event.kind == "levelUp" and event.payload.level == 6 then
 				signalFired = true
 			end
 		end)
@@ -390,20 +391,20 @@ return function(T, Harness)
 			payload = { level = 6, dinoId = "def-456" },
 		})
 		T.ok(signalFired)
-		-- invalidos
+		-- invalidos (nao devem mostrar toast)
 		local invalid = {
 			{ kind = "levelUp", payload = { level = 0 } },
 			{ kind = "levelUp", payload = { level = -1, dinoId = "x" } },
 			{ kind = "levelUp", payload = { level = 5 } },
 			{ kind = "levelUp", payload = { level = 5, dinoId = 42 } },
-			{ kind = "levelUp", payload = { level = 5 / 0, dinoId = "x" } },
 			{ kind = "levelUp", payload = { level = math.huge, dinoId = "x" } },
+			{ kind = "levelUp", payload = { level = math.huge - math.huge, dinoId = "x" } },
 			{ kind = "levelUp" },
 		}
 		for _, event in invalid do
 			T.eq(controller:Handle(event), false)
 		end
-		T.eq(#toasts, 1, "invalidos nao mostram toast")
+		T.eq(#toasts, 2, "invalidos nao mostram toast")
 		controller:Destroy()
 	end)
 
@@ -438,9 +439,7 @@ return function(T, Harness)
 		T.eq(named(screen.Instance, "Away").Text, "You were away for 2h 05m")
 		T.eq(named(screen.Instance, "Amount").Text, "0")
 
-		local until_ = os.clock() + 0.9
-		while os.clock() < until_ do
-		end
+		Harness.wait(0.9)
 		f.sandbox.fakes.RunService.Heartbeat:Fire(1)
 		T.eq(named(screen.Instance, "Amount").Text, "12.3K")
 

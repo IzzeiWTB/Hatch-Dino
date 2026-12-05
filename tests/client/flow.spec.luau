@@ -185,6 +185,8 @@ return function(T, Harness)
 		local client = {
 			actionResult = { OnClientEvent = Harness.newSignal() },
 			gameEvent = { OnClientEvent = Harness.newSignal() },
+			battleStart = { OnClientEvent = Harness.newSignal() },
+			battleEvent = { OnClientEvent = Harness.newSignal() },
 		}
 		local net = Net.new({
 			actionRequest = {
@@ -248,6 +250,8 @@ return function(T, Harness)
 				return clock.now
 			end,
 			GameEvent = client.gameEvent,
+			BattleStart = client.battleStart,
+			BattleEvent = client.battleEvent,
 			Schedule = schedule,
 		})
 		return client
@@ -414,10 +418,10 @@ return function(T, Harness)
 		T.ok(forest)
 		T.eq(named(hatchWindow, `Egg_{forest}`).Title.Text, "Forest Egg")
 
-		-- os atalhos que ainda nao tem tela avisam "em breve"
+		-- atalhos: a tela de batalha existe e abre
 		client.navigation:Close()
 		hud.NavBar.BattleArena.Activated:Fire()
-		T.eq(client.navigation:GetCurrent(), nil)
-		T.ok(client.root:FindFirstChild("Toast", true))
+		T.eq(client.navigation:GetCurrent(), "BattleArena")
+		T.ok(named(client.root, "BattleWindow"))
 	end)
 end

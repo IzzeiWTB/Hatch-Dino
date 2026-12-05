@@ -12,7 +12,6 @@ local ErrorCodes = require(ReplicatedStorage.Shared.Constants.ErrorCodes)
 local Island = require(ReplicatedStorage.Shared.Config.Island)
 local Upgrades = require(ReplicatedStorage.Shared.Config.Upgrades)
 local Schema = require(ReplicatedStorage.Shared.Modules.Schema)
-local Types = require(ReplicatedStorage.Shared.Types)
 
 local ActionRouter = require(script.Parent.Parent.Net.ActionRouter)
 local DataService = require(script.Parent.DataService)
@@ -63,10 +62,7 @@ function UpgradeService.BuyUpgrade(player: Player, upgradeId: string): (boolean,
 
 	-- Para incubadora: atualiza o numero de vagas disponiveis.
 	if upgradeId == "incubator" then
-		data.island.incubatorSlots = math.min(
-			Island.MaxIncubatorSlots,
-			Island.StartingIncubatorSlots + newLevel
-		)
+		data.island.incubatorSlots = math.min(Island.MaxIncubatorSlots, Island.StartingIncubatorSlots + newLevel)
 		DataService.MarkDirty(player, "island")
 	end
 
@@ -75,14 +71,10 @@ function UpgradeService.BuyUpgrade(player: Player, upgradeId: string): (boolean,
 end
 
 function UpgradeService.Init()
-	ActionRouter.Register(
-		Actions.BuyUpgrade,
-		Schema.object({ upgradeId = Schema.id() }),
-		function(player, payload)
-			local ok, code, result = UpgradeService.BuyUpgrade(player, payload.upgradeId)
-			return ok, code, result
-		end
-	)
+	ActionRouter.Register(Actions.BuyUpgrade, Schema.object({ upgradeId = Schema.id() }), function(player, payload)
+		local ok, code, result = UpgradeService.BuyUpgrade(player, payload.upgradeId)
+		return ok, code, result
+	end)
 end
 
 return UpgradeService

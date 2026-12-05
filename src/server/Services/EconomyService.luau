@@ -103,7 +103,8 @@ local function validateRewards(data: Types.PlayerData, rewards: any): boolean
 				return false
 			end
 			for dinoId, amount in value do
-				if type(dinoId) ~= "string" or data.dinos[dinoId] == nil or not isAmount(amount) then
+				-- 0 e aceito (dinossauro sem XP nesta batalha); o resto tem de ser inteiro valido.
+				if type(dinoId) ~= "string" or data.dinos[dinoId] == nil or (amount ~= 0 and not isAmount(amount)) then
 					return false
 				end
 			end
@@ -135,7 +136,7 @@ function EconomyService.Grant(player: Player, grantId: string, rewards: Types.Re
 		end
 	end
 	if rewards.dinoXp then
-		local DinoService = require(script.Parent.DinoService)
+		local DinoService = (require :: any)(script.Parent.DinoService)
 		for dinoId, amount in rewards.dinoXp do
 			DinoService.AddXp(player, dinoId, amount)
 		end

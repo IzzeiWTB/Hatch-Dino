@@ -25,6 +25,9 @@ local ScreenIds = table.freeze({
 	Rankings = "Rankings",
 	Shop = "Shop",
 	Settings = "Settings",
+	DinoDex = "DinoDex",
+	DinoDexDetails = "DinoDexDetails",
+	DinoDexRewards = "DinoDexRewards",
 	-- Painel de um ninho da ilha, aberto pelo ProximityPrompt (nao e um menu do GDD).
 	NestPanel = "NestPanel",
 	Fusion = "Fusion",

@@ -57,7 +57,6 @@ local STAT_ROWS = {
 	{ key = "speed", label = Strings.DinoDetails.StatSpeed },
 }
 
-
 local MUTATION_DISPLAY_NAMES = {
 	balanced = "Balanced",
 	strong_hp = "High HP",
@@ -199,7 +198,10 @@ function DinoDetails.new(deps: Dependencies): DinoDetails
 		Text = Strings.DinoDetails.Back,
 		Variant = "ghost",
 		Size = UDim2.fromOffset(120, BAR_HEIGHT),
-		Position = UDim2.new(0, 310, 0, 0),
+		-- Ancorado a direita: a barra cresce para a esquerda (ninho, voltar, alimentar),
+		-- assim nenhum botao cobre o outro quando a janela muda de largura.
+		Position = UDim2.new(1, -(260 + 8), 0, 0),
+		AnchorPoint = Vector2.new(1, 0),
 		Parent = bar,
 		OnClick = function()
 			if picking then
@@ -244,7 +246,7 @@ function DinoDetails.new(deps: Dependencies): DinoDetails
 		Text = "",
 		Variant = "ghost",
 		Size = UDim2.fromOffset(44, BAR_HEIGHT),
-		Position = UDim2.new(0, Spacing.Space.SM, 0, 0),
+		Position = UDim2.fromOffset(Spacing.Space.SM, 0),
 		Parent = bar,
 		OnClick = function()
 			local dino = currentDino()
@@ -252,15 +254,16 @@ function DinoDetails.new(deps: Dependencies): DinoDetails
 				return
 			end
 			favButton:SetLoading(true)
-			deps.Net:Request(Actions.FavoriteDino, { dinoId = dino.id }, function(result: any)
+			deps.Net:Request(Actions.FavoriteDino, { dinoId = dino.id }, function(_result: any)
 				favButton:SetLoading(false)
 			end)
 		end,
 	})
 	local foodLabel = Create.Label({
 		Name = "FoodLabel",
-		Size = UDim2.new(0, 180, 0, BAR_HEIGHT),
-		Position = UDim2.new(0, Spacing.Space.SM + 49, 0, 0),
+		-- Ocupa o que sobra entre o favorito e o botao de alimentar.
+		Size = UDim2.new(1, -(Spacing.Space.SM + 49 + 100 + 120 + 260 + 24), 0, BAR_HEIGHT),
+		Position = UDim2.fromOffset(Spacing.Space.SM + 49, 0),
 		Text = "",
 		Font = Typography.Fonts.Body,
 		TextSize = Typography.Sizes.Body,
@@ -274,7 +277,8 @@ function DinoDetails.new(deps: Dependencies): DinoDetails
 		Text = "Feed",
 		Variant = "secondary",
 		Size = UDim2.fromOffset(100, BAR_HEIGHT),
-		Position = UDim2.new(0, Spacing.Space.SM + 49 + 185, 0, 0),
+		Position = UDim2.new(1, -(260 + 120 + 16), 0, 0),
+		AnchorPoint = Vector2.new(1, 0),
 		Parent = bar,
 		OnClick = function()
 			local dino, state = currentDino()
@@ -285,9 +289,13 @@ function DinoDetails.new(deps: Dependencies): DinoDetails
 				return
 			end
 			feedButton:SetLoading(true)
-			deps.Net:Request(Actions.FeedDino, { dinoId = dino.id, foodId = "basic", quantity = 1 }, function(result: any)
-				feedButton:SetLoading(false)
-			end)
+			deps.Net:Request(
+				Actions.FeedDino,
+				{ dinoId = dino.id, foodId = "basic", quantity = 1 },
+				function(_result: any)
+					feedButton:SetLoading(false)
+				end
+			)
 		end,
 	})
 
@@ -363,10 +371,10 @@ function DinoDetails.new(deps: Dependencies): DinoDetails
 				then (MUTATION_DISPLAY_NAMES[dino.mutationId] or dino.mutationId)
 				else dino.mutationId
 			mutationLabel.Text = `{Strings.Common.Mutation}: {mutName}`
-			mutationLabel.Instance.Visible = true
+			mutationLabel.Visible = true
 		else
 			mutationLabel.Text = ""
-			mutationLabel.Instance.Visible = false
+			mutationLabel.Visible = false
 		end
 
 		local nestId = entry.nestId
@@ -383,7 +391,7 @@ function DinoDetails.new(deps: Dependencies): DinoDetails
 		local food = state.wallet.food or 0
 		local canFeed = dino.level < Economy.MaxLevel and food > 0
 		foodLabel.Text = `Food: {Format.number(food)}`
-		foodLabel.Instance.Visible = dino.level < Economy.MaxLevel
+		foodLabel.Visible = dino.level < Economy.MaxLevel
 		feedButton:SetEnabled(canFeed)
 		feedButton.Instance.Visible = dino.level < Economy.MaxLevel
 
@@ -474,13 +482,18 @@ function DinoDetails.new(deps: Dependencies): DinoDetails
 				refresh()
 			end
 		end),
-		-- Reage a eventos de level up: pulsa o label de nivel se o dino exibido subir.
-		deps.GameEvent.GameEvent:Connect(function(event: any)
-			if shown and event.kind == "levelUp" and event.payload.dinoId == dinoId then
-				Tween.pop(levelLabel, 1.15)
-			end
-		end),
 	}
+	-- Reage a eventos de level up: pulsa o label de nivel se o dino exibido subir.
+	if deps.GameEvent then
+		table.insert(
+			connections,
+			deps.GameEvent.GameEvent:Connect(function(event: any)
+				if shown and event.kind == "levelUp" and event.payload.dinoId == dinoId then
+					Tween.pop(levelLabel, 1.15)
+				end
+			end)
+		)
+	end
 
 	local self = {} :: DinoDetails
 	self.Instance = window.Instance

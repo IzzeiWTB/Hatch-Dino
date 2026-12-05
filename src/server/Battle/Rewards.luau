@@ -38,9 +38,13 @@ function Rewards.compute(outcome: BattleTypes.Outcome, playerSide: BattleTypes.S
 	end
 	xp = math.min(xp, BattleConfig.Rewards.MaxXpPerDino)
 
+	-- So entra dinossauro com XP maior que zero: uma derrota sem inimigo derrotado gera
+	-- XP 0, e um mapa com valores 0 e rejeitado na validacao da concessao (tudo ou nada).
 	local dinoXp: { [string]: number } = {}
-	for _, dinoId in participants do
-		dinoXp[dinoId] = xp
+	if xp > 0 then
+		for _, dinoId in participants do
+			dinoXp[dinoId] = xp
+		end
 	end
 
 	local coins, food = 0, 0

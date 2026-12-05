@@ -40,7 +40,6 @@ local islandsFolder: Instance? = nil
 local modelBuilder: NestView.ModelBuilder? = nil
 local nestTexts: NestView.Options? = nil
 local remotes: { [string]: RemoteEvent } = {}
-local waitingQueue: { Player } = {}
 local WAIT_RETRY_INTERVAL = 5 -- seconds between retries for queued players
 local MAX_WAIT_RETRIES = 12 -- give up after ~60s
 local waitTimers: { [Player]: thread } = {}
@@ -203,8 +202,8 @@ local function onLoaded(player: Player, data: Types.PlayerData)
 			if entries[player] ~= nil then
 				return -- already assigned
 			end
-			local data = DataService.Get(player)
-			if data == nil then
+			local currentData = DataService.Get(player)
+			if currentData == nil then
 				return -- player left while waiting
 			end
 			local newSlot = reserveSlot(player)
@@ -217,14 +216,14 @@ local function onLoaded(player: Player, data: Types.PlayerData)
 				waitTimers[player] = task.delay(WAIT_RETRY_INTERVAL, function()
 					waitTimers[player] = nil
 					if entries[player] == nil then
-						local data = DataService.Get(player)
-						if data ~= nil then
-							onLoaded(player, data :: Types.PlayerData)
+						local retryData = DataService.Get(player)
+						if retryData ~= nil then
+							onLoaded(player, retryData :: Types.PlayerData)
 						end
 					end
 				end)
 			else
-				finishLoad(player, data, newSlot)
+				finishLoad(player, currentData, newSlot)
 			end
 		end)
 		return

@@ -298,9 +298,7 @@ return function(T, Harness)
 
 		-- patch: moedas e ovos (a contagem anima por Heartbeat; deixa o tempo passar e dispara)
 		local function settle()
-			local until_ = os.clock() + 0.5
-			while os.clock() < until_ do
-			end
+			Harness.wait(0.5)
 			sandbox.fakes.RunService.Heartbeat:Fire()
 		end
 		store:ApplyPatch({ version = 2, serverNow = 1000, patch = { wallet = { coins = 0, gems = 0, food = 0 } } })

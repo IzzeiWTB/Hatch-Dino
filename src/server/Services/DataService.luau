@@ -362,15 +362,31 @@ local function loadPlayer(player: Player)
 	if isNew then
 		data = PlayerData.new(now, Guid.new)
 	else
-		local migrated = Migrations.run(result.data)
-		if not migrated.ok then
-			refuse(session, Strings.Kick.Refused, migrated.reason)
+		-- Migrar, completar e validar pode estourar erro com um save adulterado: sem o
+		-- pcall, a thread do carregador morre e o jogador fica preso em "loading".
+		local loaded = false
+		local ok, loadError = pcall(function(): boolean
+			local migrated = Migrations.run(result.data)
+			if not migrated.ok then
+				refuse(session, Strings.Kick.Refused, migrated.reason)
+				return false
+			end
+			local reconciled = PlayerData.reconcile(migrated.data, now)
+			local valid, reason = PlayerData.validate(reconciled)
+			if not valid then
+				refuse(session, Strings.Kick.Refused, reason or "invalid")
+				return false
+			end
+			data = reconciled
+			loaded = true
+			return true
+		end)
+		if not ok then
+			warn(`DataService: load failed for {session.key}: {tostring(loadError)}`)
+			refuse(session, Strings.Kick.Refused, "invalid")
 			return
 		end
-		data = PlayerData.reconcile(migrated.data, now)
-		local valid, reason = PlayerData.validate(data)
-		if not valid then
-			refuse(session, Strings.Kick.Refused, reason or "invalid")
+		if not loaded then
 			return
 		end
 	end

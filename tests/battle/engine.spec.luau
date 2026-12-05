@@ -43,15 +43,6 @@ return function(T, Harness)
 		return { views = views, events = #engine:getEvents(), phase = engine:getPhase(), round = engine:getRound() }
 	end
 
-	local function validAction(engine, unitId, targetId)
-		return {
-			unitId = unitId,
-			actionId = Species.ById[engine:getUnits()[1].speciesId].skillIds[1],
-			targetId = targetId,
-			turnNumber = engine:getRound(),
-		}
-	end
-
 	-- Criacao -----------------------------------------------------------------------------------
 
 	T.test("motor: cria 3 contra 3 com todos em campo e vivos", function()

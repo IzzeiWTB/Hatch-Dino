@@ -58,7 +58,7 @@ return function(T, Harness)
 		ctx.data(alice).wallet.coins = 1e6
 		ctx.data(bob).wallet.coins = 1e6
 		local actions = {
-			function(player)
+			function(_player)
 				return ctx.Actions.BuyItem, { itemId = "basic_egg", qty = random:NextInteger(1, 3) }
 			end,
 			function(player)
@@ -88,16 +88,16 @@ return function(T, Harness)
 				local id = ids[random:NextInteger(1, math.max(1, #ids))] or "none"
 				return ctx.Actions.AssignNest, { dinoId = id, nestId = `nest_{random:NextInteger(1, 6)}` }
 			end,
-			function(player)
+			function(_player)
 				return ctx.Actions.UnassignNest, { nestId = `nest_{random:NextInteger(1, 6)}` }
 			end,
-			function(player)
+			function(_player)
 				return ctx.Actions.UnlockNest, { nestId = `nest_{random:NextInteger(1, 6)}` }
 			end,
-			function(player)
+			function(_player)
 				return ctx.Actions.CollectNest, { nestId = `nest_{random:NextInteger(1, 6)}` }
 			end,
-			function(player)
+			function(_player)
 				return ctx.Actions.CollectAll, {}
 			end,
 			function(player)

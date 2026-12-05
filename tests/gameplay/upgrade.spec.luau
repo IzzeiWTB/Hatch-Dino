@@ -72,11 +72,14 @@ return function(T, Harness)
 		-- Compra todos os niveis
 		for level = 1, maxLevel do
 			local cost = ctx.Upgrades.costForNext("production", level - 1)
-			ctx.data(player).wallet.coins = math.huge
+			T.ok(cost ~= nil and cost > 0, "custo do proximo nivel e positivo")
+			ctx.data(player).wallet.coins = 1e9
+			local before = ctx.data(player).wallet.coins
 			local result = ctx.request(player, ctx.Actions.BuyUpgrade, { upgradeId = "production" })
 			T.eq(result.code, "OK")
 			T.eq(result.data.newLevel, level)
 			T.eq(ctx.data(player).upgrades.production, level)
+			T.eq(before - ctx.data(player).wallet.coins, cost, "o preco foi descontado uma vez")
 		end
 
 		-- Tenta comprar alem do max

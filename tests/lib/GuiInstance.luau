@@ -240,7 +240,6 @@ function GuiInstance.newFactory(newSignal: () -> any)
 
 	proxyMeta.__newindex = function(self, key, value)
 		local className = rawget(self, "ClassName")
-		local members = rawget(self, "_members")
 		if key == "Parent" and rawget(self, "_destroyed") then
 			error(`The Parent property of {className} is locked`, 2)
 		end
@@ -291,23 +290,23 @@ end
 function GuiInstance.newTweenService(newSignal: () -> any)
 	local service = {}
 
-	function service:Create(instance, _info, goal)
+	function service.Create(_, instance, _info, goal)
 		for property in goal do
 			local _ = instance[property]
 		end
 		local tween = { Completed = newSignal(), PlaybackState = roblox.Enum.PlaybackState.Begin }
 
-		function tween:Play()
+		function tween.Play(tweenSelf)
 			for property, value in goal do
 				instance[property] = value
 			end
-			self.PlaybackState = roblox.Enum.PlaybackState.Completed
-			self.Completed:Fire(self.PlaybackState)
+			tweenSelf.PlaybackState = roblox.Enum.PlaybackState.Completed
+			tweenSelf.Completed:Fire(tweenSelf.PlaybackState)
 		end
 
-		function tween:Cancel() end
-		function tween:Pause() end
-		function tween:Destroy() end
+		function tween.Cancel(_) end
+		function tween.Pause(_) end
+		function tween.Destroy(_) end
 
 		return tween
 	end

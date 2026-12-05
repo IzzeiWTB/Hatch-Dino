@@ -137,6 +137,31 @@ return function(T, Harness)
 		T.eq(requests(), 2)
 	end)
 
+	T.test("store: snapshot mais antigo que o estado atual reseta cooldown e pede novo snapshot", function()
+		local store, _, requests = newStore()
+		store:ApplySnapshot(snapshot(9, 10))
+		T.eq(store:ApplySnapshot(snapshot(3, 1)), "stale")
+		T.eq(store:GetVersion(), 9)
+		-- O cooldown foi resetado: o proximo RequestSnapshot sai imediatamente.
+		T.eq(store:RequestSnapshot(), true)
+		T.eq(requests(), 2)
+		-- O estado continua valido ate o novo snapshot chegar.
+		T.eq(store:GetState().wallet.coins, 10)
+	end)
+
+	T.test("store: apos snapshot stale, um snapshot novo atualiza o estado", function()
+		local store = newStore()
+		store:ApplySnapshot(snapshot(5, 100))
+		-- Snapshot antigo chega: marca desynced e pede retry.
+		T.eq(store:ApplySnapshot(snapshot(1, 1)), "stale")
+		T.eq(store:IsReady(), false)
+		-- O servidor envia um snapshot atualizado.
+		store:ApplySnapshot(snapshot(10, 500))
+		T.eq(store:GetVersion(), 10)
+		T.eq(store:GetState().wallet.coins, 500)
+		T.eq(store:IsReady(), true)
+	end)
+
 	T.test("store: snapshot mais antigo que o estado atual e ignorado", function()
 		local store = newStore()
 		store:ApplySnapshot(snapshot(9, 10))

@@ -157,7 +157,7 @@ function DinoList.collectionCount(state: PublicState): { total: number, owned: n
 	for _ in Species.ById do
 		speciesTotal += 1
 	end
-	return { total = speciesTotal, owned = #table.create(#owned, nil) }
+	return { total = speciesTotal, owned = total }
 end
 
 return DinoList
