@@ -5,8 +5,49 @@ description: Central coordination for the Hatch-Dino project — agents, archite
 
 # Hatch-Dino — Project Memory
 
-**Last updated:** 2026-11-23
+**Last updated:** 2026-11-30
 **Dono (team-lead):** @IzzeiWTB
+
+> **Memória compartilhada:** A memória persistente detalhada está em [`docs/memory/`](memory/).
+> Consulte o [`PROJECT_MEMORY.md`](memory/PROJECT_MEMORY.md) para o índice completo.
+> Este arquivo mantém o quick-reference para coordenação de agentes.
+
+## Memória Persistente — Índice Rápido
+
+| Arquivo | Quando ler |
+|---------|-----------|
+| [`memory/CURRENT_STATE.md`](memory/CURRENT_STATE.md) | Status atual, testes, blockers |
+| [`memory/DECISIONS.md`](memory/DECISIONS.md) | Decisões arquiteturais relevantes |
+| [`memory/GAME_DESIGN.md`](memory/GAME_DESIGN.md) | Design: espécies, elementos, economia |
+| [`memory/ARCHITECTURE.md`](memory/ARCHITECTURE.md) | Estrutura técnica, fluxo, regras |
+| [`memory/ROADMAP.md`](memory/ROADMAP.md) | Features: feito, pendente, planejado |
+| [`memory/KNOWN_ISSUES.md`](memory/KNOWN_ISSUES.md) | Bugs e limitações confirmados |
+| [`memory/LESSONS_LEARNED.md`](memory/LESSONS_LEARNED.md) | Armadilhas já resolvidas |
+| [`memory/CHANGELOG.md`](memory/CHANGELOG.md) | Histórico de mudanças |
+
+## Regra permanente: Sincronizar CHATGPT_CONTEXT.md
+
+**Ao finalizar cada etapa importante de desenvolvimento**, atualize `reports/CHATGPT_CONTEXT.md`.
+Este arquivo é o ponto de entrada para sessões de ChatGPT e Codex que precisam entender
+o projeto rapidamente.
+
+O arquivo deve sempre refletir:
+- Estado atual do projeto (testes, features, blockers)
+- Funcionalidades implementadas e efetivamente testadas
+- Decisões de game design e alterações arquiteturais
+- Resultados de auditorias (Codex) e playtests
+- Bugs corrigidos e pendentes
+- Próximas prioridades
+- Divergências entre agentes
+- Bloqueios técnicos
+- Data da última atualização
+
+Regras:
+- **Objetivo e autocontido** — um agente externo deve entender o projeto lendo apenas este arquivo + links.
+- **Sincronizado com `docs/memory/`** — se houver divergência, a memória detalhada vence.
+- **Sem credenciais ou dados pessoais.**
+- **Somente o coordenador consolida** — evita conflitos entre agentes paralelos.
+- Claude e Codex devem consultar este arquivo antes de iniciar novas tarefas.
 
 ## Overview
 

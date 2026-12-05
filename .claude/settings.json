@@ -1,0 +1,6 @@
+{
+  "enabledPlugins": {
+    "roblox-dev@anthropic-plugin-directory": true,
+    "codex@openai-codex": true
+  }
+}
