@@ -30,3 +30,11 @@ Plugin Cache/
 # OS
 Thumbs.db
 .DS_Store
+
+# Scratch de debug (diagnosticos pontuais de sessao)
+_debug_*.luau
+check_parse.luau
+tmp_check*.luau
+tests_after.txt
+tests_baseline.txt
+selene_baseline.txt
